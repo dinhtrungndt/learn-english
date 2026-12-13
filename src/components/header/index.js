@@ -2,12 +2,13 @@ import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 
-const MAIN_TABS = ['/', '/practice', '/leaderboard', '/quests', '/profile'];
+const MAIN_TABS = ['/', '/practice', '/stories', '/leaderboard', '/quests', '/profile'];
 
 const ROUTE_TITLES = {
   '/add-word': 'Thêm từ mới',
   '/test': 'Kiểm tra từ vựng',
   '/practice': 'Ôn tập',
+  '/stories': 'Đọc truyện',
   '/leaderboard': 'Bảng xếp hạng',
   '/quests': 'Nhiệm vụ',
   '/profile': 'Hồ sơ',
@@ -19,7 +20,9 @@ const Header = () => {
   const { user } = useAuth();
 
   const showBack = !MAIN_TABS.includes(location.pathname);
-  const pageTitle = ROUTE_TITLES[location.pathname];
+  const pageTitle =
+    ROUTE_TITLES[location.pathname] ||
+    (location.pathname.startsWith('/stories/') ? 'Đọc truyện' : undefined);
 
   const streak = user?.streak ?? 0;
   const xp = user?.xp ?? 0;

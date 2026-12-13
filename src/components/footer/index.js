@@ -6,6 +6,7 @@ export const NAV_TABS = [
     id: 'home',
     path: '/',
     label: 'Trang chủ',
+    mobileLabel: 'Nhà',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
@@ -17,6 +18,7 @@ export const NAV_TABS = [
     id: 'practice',
     path: '/practice',
     label: 'Luyện tập',
+    mobileLabel: 'Ôn tập',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
@@ -24,9 +26,22 @@ export const NAV_TABS = [
     ),
   },
   {
+    id: 'stories',
+    path: '/stories',
+    label: 'Đọc truyện',
+    mobileLabel: 'Truyện',
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+      </svg>
+    ),
+  },
+  {
     id: 'leaderboard',
     path: '/leaderboard',
     label: 'Xếp hạng',
+    mobileLabel: 'Top',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="2" y="13" width="5" height="9" rx="1.5" />
@@ -39,6 +54,7 @@ export const NAV_TABS = [
     id: 'quests',
     path: '/quests',
     label: 'Nhiệm vụ',
+    mobileLabel: 'Nhiệm vụ',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
@@ -49,6 +65,7 @@ export const NAV_TABS = [
     id: 'profile',
     path: '/profile',
     label: 'Hồ sơ',
+    mobileLabel: 'Hồ sơ',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -163,7 +180,7 @@ const Footer = () => {
                   isActive ? 'font-extrabold' : 'font-bold'
                 }`}
               >
-                {tab.label}
+                {tab.mobileLabel || tab.label}
               </span>
             </button>
           );
