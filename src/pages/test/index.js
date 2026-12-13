@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
+import { recordMistakeWord } from '../../services/practiceStorage';
 import { getAllVocabularies } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 
@@ -136,6 +137,7 @@ const TestPage = () => {
     if (isCorrect) {
       setScore((prev) => prev + 1);
     } else {
+      recordMistakeWord(currentExercise.vocab.id);
       setMistakesList((prev) => [...prev, currentExercise.vocab]);
     }
 
@@ -286,6 +288,14 @@ const TestPage = () => {
         )}
 
         <div className="flex flex-col gap-2.5 w-full">
+          {uniqueMistakes.length > 0 && (
+            <DuoButton
+              variant="danger"
+              onClick={() => navigate('/practice?mode=mistakes')}
+            >
+              Ôn lại {uniqueMistakes.length} từ làm sai
+            </DuoButton>
+          )}
           <DuoButton
             variant="primary"
             onClick={() => startTest(allVocabs)}

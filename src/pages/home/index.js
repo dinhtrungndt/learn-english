@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { createCategory, deleteCategory, getCategories } from '../../services/categoryService';
+import { getMistakeWordIds, loadPracticeSession } from '../../services/practiceStorage';
 import { deleteVocabulary, getAllVocabularies, updateVocabulary } from '../../services/vocabService';
 import { playAudio } from '../../utils/speech';
 
@@ -384,6 +385,8 @@ const HomePage = () => {
   const [deletingVocab, setDeletingVocab] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showCategories, setShowCategories] = useState(false);
+  const [mistakeCount, setMistakeCount] = useState(0);
+  const [resumeInfo, setResumeInfo] = useState(null);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -393,6 +396,16 @@ const HomePage = () => {
   useEffect(() => {
     fetchVocabs();
     getCategories().then(setCategories).catch(() => {});
+    setMistakeCount(getMistakeWordIds().length);
+    const saved = loadPracticeSession('all');
+    if (saved && saved.currentIndex > 0 && saved.currentIndex < saved.exercises.length) {
+      setResumeInfo({
+        current: saved.currentIndex + 1,
+        total: saved.exercises.length,
+      });
+    } else {
+      setResumeInfo(null);
+    }
   }, []);
 
   const fetchVocabs = async () => {
@@ -479,7 +492,50 @@ const HomePage = () => {
       )}
 
       {/* Quick Actions */}
-      <section aria-label="Hành động nhanh">
+      <section aria-label="Hành động nhanh" className="flex flex-col gap-3">
+        {(resumeInfo || mistakeCount > 0) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {resumeInfo && (
+              <button
+                type="button"
+                onClick={() => navigate('/practice')}
+                className="w-full text-left bg-[#E8F6FD] border-2 border-[#006BB3]/40 hover:border-[#006BB3] rounded-[18px] px-4 py-3 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-[14px] font-black text-[#005E9E]">
+                    Tiếp tục phiên học dở
+                  </div>
+                  <div className="text-[13px] font-bold text-[#005E9E]/90 tabular-nums">
+                    Đang ở câu {resumeInfo.current} / {resumeInfo.total}
+                  </div>
+                </div>
+                <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#006BB3] text-white text-[13px] font-extrabold">
+                  Học tiếp
+                </span>
+              </button>
+            )}
+            {mistakeCount > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate('/practice?mode=mistakes')}
+                className="w-full text-left bg-[#FFF0F0] border-2 border-[#C62828]/35 hover:border-[#C62828] rounded-[18px] px-4 py-3 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-[14px] font-black text-[#B71C1C]">
+                    Ôn lại từ hay sai
+                  </div>
+                  <div className="text-[13px] font-bold text-[#B71C1C]/90 tabular-nums">
+                    {mistakeCount} từ cần luyện thêm
+                  </div>
+                </div>
+                <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#C62828] text-white text-[13px] font-extrabold">
+                  Ôn ngay
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <ActionCard
             title="Ôn tập từ vựng"

@@ -2,6 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { recordStudySession } from '../../services/authService';
+import {
+  clearPracticeSession,
+  getMistakeWordIds,
+  loadPracticeSession,
+  recordMistakeWord,
+  removeMistakeWord,
+  savePracticeSession,
+} from '../../services/practiceStorage';
 import { getAllVocabularies, getVocabulariesForReview, reviewVocabulary } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 
@@ -303,7 +311,10 @@ const FlashcardExercise = ({ vocab, onAnswer }) => {
 const PracticePage = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const categoryId = new URLSearchParams(location.search).get('category');
+  const params = new URLSearchParams(location.search);
+  const categoryId = params.get('category');
+  const isMistakesMode = params.get('mode') === 'mistakes';
+  const sessionKey = isMistakesMode ? 'mistakes' : categoryId || 'all';
 
   const [vocabList, setVocabList] = useState([]);
   const [allVocabs, setAllVocabs] = useState([]);
@@ -312,6 +323,7 @@ const PracticePage = () => {
   const [mistakes, setMistakes] = useState(new Set());
   const [isFreePractice, setIsFreePractice] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
+  const [pendingResume, setPendingResume] = useState(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
@@ -328,28 +340,97 @@ const PracticePage = () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       stopAudio();
     };
-  }, [categoryId]);
+  }, [categoryId, isMistakesMode]);
 
   const fetchData = async () => {
     try {
       setLoading(true);
-      let [reviewData, allData] = await Promise.all([
-        getVocabulariesForReview(),
-        getAllVocabularies(),
-      ]);
-      if (categoryId) {
-        reviewData = reviewData.filter(
-          (v) => v.category_id?.toLowerCase() === categoryId.toLowerCase()
-        );
+      setPendingResume(null);
+      setIsCompleted(false);
+
+      let reviewData = [];
+      let allData = [];
+
+      if (isMistakesMode) {
+        allData = await getAllVocabularies();
+        const mistakeIdSet = new Set(getMistakeWordIds());
+        reviewData = allData.filter((v) => mistakeIdSet.has(v.id));
+      } else {
+        [reviewData, allData] = await Promise.all([
+          getVocabulariesForReview(),
+          getAllVocabularies(),
+        ]);
+        if (categoryId) {
+          reviewData = reviewData.filter(
+            (v) => v.category_id?.toLowerCase() === categoryId.toLowerCase()
+          );
+        }
       }
+
       setVocabList(reviewData);
       setAllVocabs(allData);
       allVocabsRef.current = allData;
-      if (reviewData.length > 0) startSession(reviewData, allData, false);
+
+      // Check for an unfinished saved session
+      const saved = loadPracticeSession(sessionKey);
+      if (saved && saved.currentIndex > 0 && saved.currentIndex < saved.exercises.length) {
+        const vocabById = new Map(allData.map((v) => [v.id, v]));
+        const restoredExercises = saved.exercises
+          .map((ex) => {
+            const vocab = vocabById.get(ex.vocabId) || ex.vocab;
+            return vocab ? { type: ex.type, vocab } : null;
+          })
+          .filter(Boolean);
+
+        if (
+          restoredExercises.length > 0 &&
+          saved.currentIndex < restoredExercises.length
+        ) {
+          setPendingResume({
+            exercises: restoredExercises,
+            currentIndex: saved.currentIndex,
+            mistakeIds: Array.isArray(saved.mistakeIds) ? saved.mistakeIds : [],
+            isFreePractice: !!saved.isFreePractice,
+          });
+          return;
+        }
+      }
+
+      if (reviewData.length > 0) {
+        startSession(reviewData, allData, isMistakesMode);
+      }
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const persistSession = (exs, nextIdx, mistakeSet, freeMode) => {
+    savePracticeSession(sessionKey, {
+      exercises: exs.map((e) => ({ type: e.type, vocabId: e.vocab.id, vocab: e.vocab })),
+      currentIndex: nextIdx,
+      mistakeIds: Array.from(mistakeSet),
+      isFreePractice: freeMode,
+    });
+  };
+
+  const handleResumeSession = () => {
+    if (!pendingResume) return;
+    setExercises(pendingResume.exercises);
+    setCurrentIndex(pendingResume.currentIndex);
+    setMistakes(new Set(pendingResume.mistakeIds));
+    setIsFreePractice(pendingResume.isFreePractice);
+    setIsCompleted(false);
+    setPendingResume(null);
+    setupExercise(pendingResume.currentIndex, pendingResume.exercises, allVocabsRef.current);
+  };
+
+  const handleStartFresh = () => {
+    clearPracticeSession(sessionKey);
+    setPendingResume(null);
+    if (vocabList.length > 0) {
+      startSession(vocabList, allVocabsRef.current, isMistakesMode);
     }
   };
 
@@ -373,6 +454,7 @@ const PracticePage = () => {
   };
 
   const startSession = (reviewData, allData, freeMode) => {
+    clearPracticeSession(sessionKey);
     setIsFreePractice(freeMode);
     setMistakes(new Set());
     setIsCompleted(false);
@@ -388,11 +470,24 @@ const PracticePage = () => {
     });
     exs = exs.sort(() => Math.random() - 0.5);
     setExercises(exs);
+    persistSession(exs, 0, new Set(), freeMode);
     setupExercise(0, exs, allData);
   };
 
   const finishSession = async (finalMistakes) => {
+    clearPracticeSession(sessionKey);
+    stopAudio();
     setIsCompleted(true);
+
+    // Update persistent mistake list
+    vocabList.forEach((v) => {
+      if (finalMistakes.has(v.id)) {
+        recordMistakeWord(v.id);
+      } else {
+        removeMistakeWord(v.id);
+      }
+    });
+
     if (isFreePractice) return;
     try {
       setSyncing(true);
@@ -421,6 +516,7 @@ const PracticePage = () => {
 
     if (!isCorrect) {
       updatedMistakes.add(currentExercise.vocab.id);
+      recordMistakeWord(currentExercise.vocab.id);
       setMistakes(updatedMistakes);
       updatedExercises = [...exercises, { ...currentExercise }];
       setExercises(updatedExercises);
@@ -429,6 +525,11 @@ const PracticePage = () => {
     const nextIndex = currentIndex + 1;
     const isFlashcard = currentExercise.type === 'flashcard';
     const delay = isFlashcard ? 0 : isCorrect ? 850 : 1850;
+
+    // Persist immediately so closing/reloading mid-delay still resumes cleanly
+    if (nextIndex < updatedExercises.length) {
+      persistSession(updatedExercises, nextIndex, updatedMistakes, isFreePractice);
+    }
 
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
@@ -449,6 +550,47 @@ const PracticePage = () => {
     );
   }
 
+  if (pendingResume) {
+    const resumePct = Math.round(
+      (pendingResume.currentIndex / pendingResume.exercises.length) * 100
+    );
+    return (
+      <div className="w-full max-w-[460px] mx-auto px-5 py-12 flex flex-col items-center text-center">
+        <div className="w-20 h-20 rounded-full bg-[#E8F6FD] text-[#005E9E] flex items-center justify-center mb-5">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="5 3 19 12 5 21 5 3" />
+          </svg>
+        </div>
+        <h2 className="text-[22px] font-black text-[#3C3C3C] mb-2">
+          {isMistakesMode ? 'Tiếp tục ôn từ hay sai?' : 'Tiếp tục phiên học dở?'}
+        </h2>
+        <p className="text-[15px] text-[#4A4A4A] font-semibold mb-5 leading-relaxed">
+          Bạn đang làm đến câu{' '}
+          <strong className="text-[#005E9E] tabular-nums">
+            {pendingResume.currentIndex + 1} / {pendingResume.exercises.length}
+          </strong>{' '}
+          ({resumePct}%).
+        </p>
+
+        <div className="w-full h-3 bg-[#E5E5E5] rounded-full overflow-hidden mb-7">
+          <div
+            className="h-full bg-[#006BB3] rounded-full transition-all"
+            style={{ width: `${resumePct}%` }}
+          />
+        </div>
+
+        <div className="w-full flex flex-col gap-2.5">
+          <DuoButton variant="primary" onClick={handleResumeSession}>
+            Tiếp tục học
+          </DuoButton>
+          <DuoButton variant="ghost" onClick={handleStartFresh}>
+            Bắt đầu phiên mới
+          </DuoButton>
+        </div>
+      </div>
+    );
+  }
+
   if (vocabList.length === 0) {
     return (
       <div className="w-full max-w-[460px] mx-auto px-5 py-12 flex flex-col items-center text-center">
@@ -459,16 +601,18 @@ const PracticePage = () => {
           </svg>
         </div>
         <h2 className="text-[22px] font-black text-[#3C3C3C] mb-2">
-          Chưa có từ nào cần ôn
+          {isMistakesMode ? 'Không còn từ nào hay sai!' : 'Chưa có từ nào cần ôn'}
         </h2>
         <p className="text-[15px] text-[#4A4A4A] font-semibold leading-relaxed mb-7">
-          {categoryId
+          {isMistakesMode
+            ? 'Tuyệt vời! Bạn đã nắm vững tất cả các từ từng trả lời sai.'
+            : categoryId
             ? 'Thư mục này chưa có từ vựng đến hạn ôn tập.'
             : 'Bạn đã ôn hết từ vựng hôm nay rồi! Hãy thêm từ mới để tiếp tục nhé.'}
         </p>
         <div className="w-full flex flex-col gap-2.5">
-          <DuoButton variant="primary" onClick={() => navigate('/add-word')}>
-            Thêm từ mới ngay
+          <DuoButton variant="primary" onClick={() => navigate(isMistakesMode ? '/practice' : '/add-word')}>
+            {isMistakesMode ? 'Ôn tập hàng ngày' : 'Thêm từ mới ngay'}
           </DuoButton>
           <DuoButton variant="ghost" onClick={() => navigate('/')}>
             Về trang chủ
@@ -525,6 +669,11 @@ const PracticePage = () => {
             </p>
 
             <div className="flex flex-col gap-2.5 w-full max-w-[300px]">
+              {mistakes.size > 0 && !isMistakesMode && (
+                <DuoButton variant="danger" onClick={() => navigate('/practice?mode=mistakes')}>
+                  Ôn lại {mistakes.size} từ vừa sai
+                </DuoButton>
+              )}
               <DuoButton variant="primary" onClick={() => startSession(vocabList, allVocabs, true)}>
                 Luyện thêm vòng nữa
               </DuoButton>
@@ -547,14 +696,29 @@ const PracticePage = () => {
     <div className="w-full max-w-[600px] mx-auto px-4 md:px-6 py-5 pb-10">
       {/* Progress card */}
       <div className="mb-5">
-        <div className="flex items-center justify-between text-[13px] font-extrabold text-[#525252] mb-2">
-          <span>{isFreePractice ? 'Luyện tập thêm' : 'Ôn tập hàng ngày'}</span>
-          <span className="tabular-nums">
-            Câu {Math.min(currentIndex + 1, exercises.length)} / {exercises.length}
-            {mistakes.size > 0 && (
-              <span className="text-[#B71C1C] ml-2">· {mistakes.size} lỗi</span>
-            )}
+        <div className="flex items-center justify-between gap-2 text-[13px] font-extrabold text-[#525252] mb-2">
+          <span>
+            {isMistakesMode
+              ? 'Ôn lại từ hay sai'
+              : isFreePractice
+              ? 'Luyện tập thêm'
+              : 'Ôn tập hàng ngày'}
           </span>
+          <div className="flex items-center gap-2.5">
+            <span className="tabular-nums">
+              Câu {Math.min(currentIndex + 1, exercises.length)} / {exercises.length}
+              {mistakes.size > 0 && (
+                <span className="text-[#B71C1C] ml-2">· {mistakes.size} lỗi</span>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={handleStartFresh}
+              className="text-[12px] font-extrabold text-[#005E9E] hover:underline whitespace-nowrap"
+            >
+              Làm lại
+            </button>
+          </div>
         </div>
         <div className="h-3.5 bg-[#E5E5E5] rounded-full overflow-hidden">
           <div
