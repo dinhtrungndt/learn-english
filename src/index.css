@@ -2,6 +2,94 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Brand & Accent */
+  --green: #2E7D00;
+  --green-hover: #246300;
+  --green-dark: #256600;
+  --green-shadow: #256600;
+  --green-light: #EDFBD0;
+
+  --blue: #006BB3;
+  --blue-dark: #005E9E;
+  --blue-light: #E8F6FD;
+
+  --red: #C62828;
+  --red-dark: #B71C1C;
+  --red-light: #FFF0F0;
+
+  --orange: #9A4E00;
+  --orange-light: #FFF3E0;
+
+  --golden: #FFC800;
+  --yellow: #FFC800;
+  --yellow-light: #FFF8E0;
+  --gold-text: #7A4F00;
+
+  --purple: #7E22CE;
+  --purple-dark: #6B21A8;
+  --purple-light: #F5EEFF;
+
+  --dark-blue: #100F3E;
+  --footer-green: #4EC604;
+
+  /* Neutrals (aliases cover all legacy references) */
+  --bg: #FFFFFF;
+  --surface: #F7F7F7;
+  --border: #E5E5E5;
+  --border-color: #E5E5E5;
+  --text: #3C3C3C;
+  --gray-text: #4B4B4B;
+  --text-muted: #525252;
+  --gray-light: #F7F7F7;
+  --gray: #595959;
+  --nav-text: #595959;
+
+  /* Typography & Radii */
+  --font: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --card-radius: 18px;
+  --btn-radius: 14px;
+}
+
+@layer base {
+  html {
+    height: 100%;
+    font-family: var(--font);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    font-family: var(--font);
+    color: var(--text);
+    background-color: var(--surface);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  ::selection {
+    background: var(--green-light);
+    color: var(--green-dark);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+
+  button, a, input, select, textarea {
+    font-family: inherit;
+  }
+}
+
 @layer utilities {
   .perspective-1000 {
     perspective: 1000px;
@@ -16,15 +104,123 @@
   .rotate-y-180 {
     transform: rotateY(180deg);
   }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
 }
 
+/* Tactile 3D button press without JS style mutation */
+.duo-press {
+  transition: transform 0.1s ease, box-shadow 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.duo-press:not(:disabled):active {
+  transform: translateY(1px) scale(0.99);
+}
+
+/* App input focus ring (consistent across forms & modals) */
+.app-input {
+  width: 100%;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: var(--btn-radius);
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+.app-input::placeholder {
+  color: #5F5F5F;
+  font-weight: 600;
+}
+.app-input:focus {
+  border-color: var(--blue);
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px var(--blue-light);
+}
+
+/* Animations */
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-10px); }
-  50% { transform: translateX(10px); }
-  75% { transform: translateX(-10px); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
+}
+@keyframes slideUp {
+  from { transform: translateY(40px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(30px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-30px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.88); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeInDown {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .animate-shake {
-  animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+  animation: shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+.animate-slide-up {
+  animation: slideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-slide-in {
+  animation: slideIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-slide-in-left {
+  animation: slideInLeft 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-pop-in {
+  animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-fade-in {
+  animation: fadeIn 0.25s ease both;
+}
+.animate-fade-in-up {
+  animation: fadeInUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-fade-in-down {
+  animation: fadeInDown 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

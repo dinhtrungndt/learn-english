@@ -57,7 +57,7 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider value={authContextValue}>
-      {!loading ? children : <div className="h-screen w-full flex items-center justify-center text-[#58CC02] font-bold text-xl">Đang tải...</div>}
+      {!loading ? children : <div className="h-screen w-full flex items-center justify-center text-[#256600] font-bold text-xl">Đang tải...</div>}
     </AuthContext.Provider>
   );
 };

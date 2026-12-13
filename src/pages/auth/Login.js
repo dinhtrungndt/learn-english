@@ -3,10 +3,24 @@ import { useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { useAuth } from '../../contexts/AuthContext';
 
+const EyeIcon = ({ open }) =>
+  open ? (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  ) : (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+      <line x1="1" y1="1" x2="23" y2="23" />
+    </svg>
+  );
+
 const LoginPage = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showForgotHint, setShowForgotHint] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -14,239 +28,122 @@ const LoginPage = () => {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (!username.trim() || !password) {
+      setError('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
+      return;
+    }
     setError('');
     setLoading(true);
     try {
-      await login(username, password);
+      await login(username.trim(), password);
       navigate('/');
     } catch (err) {
-      setError(err.detail || 'Tài khoản hoặc mật khẩu không đúng');
+      setError(err.detail || 'Tài khoản hoặc mật khẩu không đúng.');
     } finally {
       setLoading(false);
     }
   };
 
-  /* ─── inline styles ─── */
-  const field = {
-    width: '100%',
-    height: 52,
-    padding: '0 18px',
-    background: 'var(--surface)',
-    border: '2px solid transparent',
-    borderRadius: 16,
-    fontSize: 15,
-    fontWeight: 600,
-    color: '#4B4B4B',
-    fontFamily: 'var(--font)',
-    outline: 'none',
-    transition: 'border-color 0.2s, background 0.2s',
-  };
-
-  const socialBtn = {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    background: 'var(--surface)',
-    border: 'none',
-    cursor: 'pointer',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: 22,
-    fontWeight: 900,
-    fontFamily: 'var(--font)',
-    transition: 'background 0.15s',
-  };
-
   return (
-    <div style={{
-      minHeight: '100svh',
-      width: '100%',
-      background: 'var(--green)',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-    }}>
-
-      {/* ── Top green area ── */}
-      <div style={{
-        padding: '50px 24px 36px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 12,
-      }}>
-        {/* Mascot */}
-        <div style={{
-          width: 80, height: 80,
-          background: 'white',
-          borderRadius: 24,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: 44,
-          boxShadow: '0 6px 20px rgba(0,0,0,0.15)',
-        }}>
-          🦉
+    <div className="flex-1 w-full bg-[#2E7D00] flex flex-col min-h-[100dvh] md:min-h-[600px] overflow-y-auto">
+      {/* Top green branding */}
+      <div className="pt-12 pb-8 px-6 flex flex-col items-center gap-3 shrink-0 safe-top">
+        <div className="w-[72px] h-[72px] bg-white rounded-[22px] flex items-center justify-center text-[#256600] font-black text-[38px] shadow-[0_6px_20px_rgba(0,0,0,0.14)]">
+          E
         </div>
-        <h1 style={{
-          color: 'white',
-          fontSize: 36,
-          fontWeight: 900,
-          fontFamily: 'var(--font)',
-          letterSpacing: '-0.5px',
-        }}>
+        <h1 className="text-white text-[32px] font-black tracking-tight leading-none">
           Learn E
         </h1>
       </div>
 
-      {/* ── White card ── */}
-      <div style={{
-        flex: 1,
-        width: '100%',
-        background: 'white',
-        borderRadius: '32px 32px 0 0',
-        padding: '28px 24px 32px',
-        boxShadow: '0 -8px 24px rgba(0,0,0,0.08)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 14,
-      }}>
-
-        {/* Heading */}
-        <div style={{ textAlign: 'center', marginBottom: 4 }}>
-          <h2 style={{
-            fontSize: 22,
-            fontWeight: 900,
-            color: '#4B4B4B',
-            fontFamily: 'var(--font)',
-          }}>
-            Đăng nhập
-          </h2>
-          <p style={{
-            fontSize: 14,
-            color: '#888',
-            fontWeight: 600,
-            marginTop: 4,
-            fontFamily: 'var(--font)',
-          }}>
+      {/* White card */}
+      <div className="flex-1 w-full bg-white rounded-t-[32px] px-6 pt-8 pb-8 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] flex flex-col safe-bottom">
+        <div className="text-center mb-6">
+          <h2 className="text-[22px] font-black text-[#3C3C3C]">Đăng nhập</h2>
+          <p className="text-[14px] text-[#525252] font-semibold mt-1">
             để tiếp tục vươn tới mục tiêu!
           </p>
         </div>
 
-        {/* Error */}
-        {error && (
-          <div style={{
-            color: 'var(--red)',
-            fontSize: 14,
-            fontWeight: 600,
-            textAlign: 'center',
-            background: 'rgba(255,75,75,0.1)',
-            padding: '12px 16px',
-            borderRadius: 12,
-            fontFamily: 'var(--font)',
-          }}>
-            {error}
+        <form onSubmit={handleLogin} className="flex flex-col gap-3.5" noValidate>
+          {error && (
+            <div
+              role="alert"
+              className="text-[#B71C1C] text-[14px] font-bold text-center bg-[#FFF0F0] border border-[#C62828]/30 px-4 py-3 rounded-xl animate-fade-in-down"
+            >
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="login-username" className="sr-only">
+              Tên đăng nhập hoặc Email
+            </label>
+            <input
+              id="login-username"
+              type="text"
+              autoComplete="username"
+              placeholder="Tên đăng nhập / Email"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="app-input h-[52px]"
+            />
           </div>
-        )}
 
-        {/* Username */}
-        <input
-          type="text"
-          placeholder="Tên đăng nhập / Email"
-          value={username}
-          onChange={e => setUsername(e.target.value)}
-          required
-          style={field}
-          onFocus={e => { e.target.style.borderColor = 'var(--blue)'; e.target.style.background = 'white'; }}
-          onBlur={e => { e.target.style.borderColor = 'transparent'; e.target.style.background = 'var(--surface)'; }}
-        />
+          <div className="relative flex items-center">
+            <label htmlFor="login-password" className="sr-only">
+              Mật khẩu
+            </label>
+            <input
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder="Mật khẩu"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="app-input h-[52px] pr-12"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              className="absolute right-2 w-9 h-9 rounded-lg flex items-center justify-center text-[#595959] hover:text-[#3C3C3C] hover:bg-[#EFEFEF] transition-colors"
+            >
+              <EyeIcon open={showPassword} />
+            </button>
+          </div>
 
-        {/* Password */}
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-          <input
-            type={showPassword ? 'text' : 'password'}
-            placeholder="Mật khẩu"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-            style={{ ...field, paddingRight: 48 }}
-            onFocus={e => { e.target.style.borderColor = 'var(--blue)'; e.target.style.background = 'white'; }}
-            onBlur={e => { e.target.style.borderColor = 'transparent'; e.target.style.background = 'var(--surface)'; }}
-          />
-          <span
-            onClick={() => setShowPassword(v => !v)}
-            style={{
-              position: 'absolute',
-              right: 14,
-              fontSize: 18,
-              color: 'var(--gray)',
-              cursor: 'pointer',
-              userSelect: 'none',
-            }}
-          >
-            {showPassword ? '👁️‍🗨️' : '👁️'}
-          </span>
-        </div>
+          <div className="text-right -mt-1">
+            <button
+              type="button"
+              onClick={() => setShowForgotHint((v) => !v)}
+              className="text-[13px] text-[#4A4A4A] hover:text-[#005E9E] font-bold transition-colors"
+            >
+              Quên mật khẩu?
+            </button>
+          </div>
 
-        {/* Forgot */}
-        <div style={{ textAlign: 'right', marginTop: -4 }}>
-          <span style={{
-            fontSize: 12,
-            color: '#777',
-            fontWeight: 700,
-            cursor: 'pointer',
-            fontFamily: 'var(--font)',
-          }}>
-            Quên mật khẩu?
-          </span>
-        </div>
+          {showForgotHint && (
+            <div className="text-[13px] font-semibold text-[#005E9E] bg-[#E8F6FD] rounded-xl px-4 py-2.5 animate-fade-in-down">
+              Vui lòng liên hệ giáo viên ZEN hoặc hotline <strong className="tabular-nums">0889.541.507</strong> để được cấp lại mật khẩu.
+            </div>
+          )}
 
-        {/* Submit */}
-        <DuoButton type="submit" variant="primary" disabled={loading} onClick={handleLogin}>
-          {loading ? 'Đang xử lý...' : 'Đăng nhập'}
-        </DuoButton>
+          <DuoButton type="submit" variant="primary" disabled={loading} className="mt-2">
+            {loading ? 'Đang xử lý...' : 'Đăng nhập'}
+          </DuoButton>
+        </form>
 
-        {/* Divider */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          fontSize: 13,
-          color: '#999',
-          fontWeight: 600,
-          fontFamily: 'var(--font)',
-        }}>
-          <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-          hoặc tiếp tục với
-          <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-        </div>
-
-        {/* Social */}
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-          <button style={{ ...socialBtn, color: '#EA4335' }}>G</button>
-          <button style={{ ...socialBtn, color: '#1877F2' }}>f</button>
-          <button style={socialBtn}>🍎</button>
-        </div>
-
-        {/* Sign up link */}
-        <div style={{
-          textAlign: 'center',
-          marginTop: 8,
-          fontSize: 14,
-          color: '#888',
-          fontWeight: 600,
-          fontFamily: 'var(--font)',
-        }}>
+        <div className="text-center mt-auto pt-8 text-[14px] text-[#525252] font-semibold">
           Chưa có tài khoản?{' '}
-          <span
+          <button
+            type="button"
             onClick={() => navigate('/signup')}
-            style={{ color: 'var(--green)', fontWeight: 900, cursor: 'pointer' }}
+            className="text-[#256600] hover:underline font-black"
           >
-            Đăng ký ngay!
-          </span>
+            Đăng ký ngay
+          </button>
         </div>
-
       </div>
     </div>
   );

@@ -25,3 +25,13 @@ documents
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+#ai
+.agent
+.agents
+.claude
+.codex
+.cursor
+.gemini
+.idea
+.knowledge

@@ -1,6 +1,10 @@
 {
+  "id": "/",
   "short_name": "Learn E",
   "name": "Learn English by Zen",
+  "description": "Ứng dụng học từ vựng tiếng Anh thông minh với thẻ lật, luyện nghe, gõ từ và kiểm tra.",
+  "lang": "vi",
+  "dir": "ltr",
   "icons": [
     {
       "src": "favicon.ico",
@@ -11,17 +15,32 @@
       "src": "logo192.png",
       "type": "image/png",
       "sizes": "192x192",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "logo192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "maskable"
     },
     {
       "src": "logo512.png",
       "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "logo512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
   ],
-  "start_url": ".",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "theme_color": "#58CC02",
-  "background_color": "#ffffff"
+  "orientation": "portrait-primary",
+  "theme_color": "#2E7D00",
+  "background_color": "#FFFFFF",
+  "categories": ["education"]
 }

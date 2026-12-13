@@ -1,212 +1,45 @@
 import { useEffect, useState } from 'react';
+import DuoButton from '../../components/ui/DuoButton';
 import { addCustomXP } from '../../services/authService';
 import { claimQuestReward, getDailyQuests } from '../../services/questService';
 
-/* ─── Design tokens ─── */
-const S = {
-  blue: '#1CB0F6',
-  blueDark: '#1899D6',
-  blueLight: '#E8F6FD',
-  green: '#58CC02',
-  greenDark: '#46A302',
-  greenLight: '#EDFBD0',
-  red: '#FF4B4B',
-  redDark: '#EA2B2B',
-  purple: '#CE82FF',
-  purpleLight: '#F5EEFF',
-  orange: '#FF9600',
-  orangeLight: '#FFF3E0',
-  yellow: '#FFC800',
-  yellowLight: '#FFF8E0',
-  gray: '#AFAFAF',
-  grayLight: '#F7F7F7',
-  border: '#E8E8E8',
-  text: '#3C3C3C',
-  textMuted: '#8A8A8A',
-  cardRadius: '18px',
-  btnRadius: '14px',
+const QUEST_THEMES = {
+  xp: {
+    bar: '#FFC800',
+    barBg: '#FFF8E0',
+    iconBg: '#FFF8E0',
+    accentText: '#9A6700',
+    icon: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="#FFC800" stroke="#7A4F00" strokeWidth="1.4">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+      </svg>
+    ),
+  },
+  sessions: {
+    bar: '#FF9600',
+    barBg: '#FFF3E0',
+    iconBg: '#FFF3E0',
+    accentText: '#9A4E00',
+    icon: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="#C25E00">
+        <path d="M12 2c.5 4.2-2.2 6.5-2.2 9.4 0 1.4 1 2.6 2.4 2.6 1.8 0 3.1-1.7 3.1-4.1 2.3 1.9 3.7 4.4 3.7 7.1 0 3.9-3.1 7-7 7s-7-3.1-7-7c0-3.4 2.2-6.1 4.1-8.8C10.5 6.1 11.7 4.1 12 2z" />
+      </svg>
+    ),
+  },
+  words: {
+    bar: '#2E7D00',
+    barBg: '#EDFBD0',
+    iconBg: '#EDFBD0',
+    accentText: '#256600',
+    icon: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#256600" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+      </svg>
+    ),
+  },
 };
 
-/* ─── Press button ─── */
-const PressButton = ({ children, onClick, variant = 'primary', fullWidth, disabled, style }) => {
-  const variants = {
-    primary: { bg: S.green, shadow: S.greenDark, color: '#fff' },
-    yellow: { bg: S.yellow, shadow: '#d4a600', color: '#7a5c00' },
-    ghost: { bg: '#fff', shadow: S.border, color: S.gray },
-  };
-  const v = variants[variant];
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        height: 50, borderRadius: S.btnRadius,
-        background: v.bg, color: v.color,
-        border: 'none',
-        boxShadow: disabled ? 'none' : `0 4px 0 ${v.shadow}`,
-        fontFamily: 'inherit', fontSize: 15, fontWeight: 800,
-        cursor: disabled ? 'default' : 'pointer',
-        opacity: disabled ? 0.55 : 1,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-        width: fullWidth ? '100%' : undefined,
-        transition: 'all .1s',
-        letterSpacing: '0.2px',
-        WebkitTapHighlightColor: 'transparent',
-        ...style,
-      }}
-      onMouseDown={e => { if (!disabled) { e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.transform = 'translateY(4px)'; } }}
-      onMouseUp={e => { if (!disabled) { e.currentTarget.style.boxShadow = `0 4px 0 ${v.shadow}`; e.currentTarget.style.transform = ''; } }}
-      onTouchStart={e => { if (!disabled) { e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.transform = 'translateY(4px)'; } }}
-      onTouchEnd={e => { if (!disabled) { e.currentTarget.style.boxShadow = `0 4px 0 ${v.shadow}`; e.currentTarget.style.transform = ''; } }}
-    >
-      {children}
-    </button>
-  );
-};
-
-/* ─── Quest accent colors ─── */
-const questTheme = {
-  xp: { bar: S.yellow, barBg: S.yellowLight, iconBg: '#FFF8E0', accent: '#d4a600' },
-  sessions: { bar: S.orange, barBg: S.orangeLight, iconBg: '#FFF3E0', accent: '#cc7a00' },
-  words: { bar: S.green, barBg: S.greenLight, iconBg: '#EDFBD0', accent: S.greenDark },
-};
-
-/* ─── Quest card ─── */
-const QuestCard = ({ quest, onClaim, claiming }) => {
-  const { id, title, desc, icon, target, current, isClaimed } = quest;
-  const theme = questTheme[id] || questTheme.xp;
-  const pct = Math.min(100, (current / target) * 100);
-  const isCompleted = current >= target;
-
-  return (
-    <div style={{
-      background: '#fff',
-      border: `2px solid ${isClaimed ? S.border : isCompleted ? theme.accent + '55' : S.border}`,
-      borderRadius: S.cardRadius,
-      padding: 16,
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 14,
-      transition: 'border-color .2s',
-      position: 'relative',
-      overflow: 'hidden',
-    }}>
-      {/* Claimed overlay shimmer */}
-      {isClaimed && (
-        <div style={{
-          position: 'absolute', inset: 0,
-          background: 'rgba(255,255,255,0.55)',
-          zIndex: 1,
-          pointerEvents: 'none',
-        }} />
-      )}
-
-      {/* Top row */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        {/* Icon */}
-        <div style={{
-          width: 52, height: 52, borderRadius: 14,
-          background: theme.iconBg,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 26, flexShrink: 0,
-        }}>
-          {icon}
-        </div>
-
-        {/* Text */}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
-            <span style={{ fontSize: 15, fontWeight: 900, color: S.text }}>{title}</span>
-            {isClaimed && (
-              <span style={{
-                fontSize: 10, fontWeight: 800,
-                background: S.greenLight, color: S.greenDark,
-                padding: '2px 7px', borderRadius: 6,
-                letterSpacing: '0.4px',
-              }}>✓ XONG</span>
-            )}
-          </div>
-          <span style={{ fontSize: 13, fontWeight: 600, color: S.gray }}>{desc}</span>
-        </div>
-
-        {/* Reward badge */}
-        <div style={{
-          flexShrink: 0,
-          background: S.yellowLight,
-          borderRadius: 10,
-          padding: '5px 10px',
-          textAlign: 'center',
-        }}>
-          <div style={{ fontSize: 14, fontWeight: 900, color: '#a07800' }}>+15</div>
-          <div style={{ fontSize: 10, fontWeight: 800, color: '#c4a000' }}>XP</div>
-        </div>
-      </div>
-
-      {/* Progress */}
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: S.textMuted }}>Tiến độ</span>
-          <span style={{
-            fontSize: 12, fontWeight: 900,
-            color: isCompleted ? theme.accent : S.gray,
-          }}>
-            {current}/{target}
-          </span>
-        </div>
-        <div style={{
-          height: 14, borderRadius: 99,
-          background: theme.barBg,
-          overflow: 'hidden',
-        }}>
-          <div style={{
-            height: '100%',
-            width: `${pct}%`,
-            borderRadius: 99,
-            background: theme.bar,
-            transition: 'width .6s cubic-bezier(.4,0,.2,1)',
-            position: 'relative',
-          }}>
-            {/* Shine */}
-            {pct > 10 && !isClaimed && (
-              <div style={{
-                position: 'absolute', top: 2, left: 6, right: 6, height: 4,
-                borderRadius: 99,
-                background: 'rgba(255,255,255,0.45)',
-              }} />
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* CTA */}
-      {isCompleted && !isClaimed && (
-        <PressButton
-          variant="yellow"
-          fullWidth
-          disabled={claiming}
-          onClick={() => onClaim(id)}
-        >
-          {claiming ? '⏳ Đang nhận...' : '🎁 Nhận thưởng +15 XP'}
-        </PressButton>
-      )}
-
-      {isClaimed && (
-        <div style={{
-          height: 50, borderRadius: S.btnRadius,
-          border: `2px solid ${S.border}`,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          gap: 8,
-          fontSize: 14, fontWeight: 800, color: S.gray,
-          background: S.grayLight,
-        }}>
-          ✅ Đã nhận thưởng hôm nay
-        </div>
-      )}
-    </div>
-  );
-};
-
-/* ─── Daily reset countdown ─── */
 const Countdown = () => {
   const [timeLeft, setTimeLeft] = useState('');
 
@@ -219,7 +52,9 @@ const Countdown = () => {
       const h = Math.floor(diff / 3600000);
       const m = Math.floor((diff % 3600000) / 60000);
       const s = Math.floor((diff % 60000) / 1000);
-      setTimeLeft(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`);
+      setTimeLeft(
+        `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+      );
     };
     calc();
     const id = setInterval(calc, 1000);
@@ -227,86 +62,125 @@ const Countdown = () => {
   }, []);
 
   return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 6,
-      background: S.purpleLight,
-      borderRadius: 99, padding: '4px 12px',
-      fontSize: 12, fontWeight: 800, color: S.purple,
-    }}>
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <div className="inline-flex items-center gap-1.5 bg-[#F5EEFF] text-[#7E22CE] rounded-full px-3.5 py-1 text-[12px] font-extrabold tabular-nums">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
         <circle cx="12" cy="12" r="10" />
         <polyline points="12 6 12 12 16 14" />
       </svg>
-      Reset lúc {timeLeft}
+      Reset sau {timeLeft}
     </div>
   );
 };
 
-/* ─── Summary strip ─── */
-const SummaryStrip = ({ quests }) => {
-  const total = quests.length;
-  const done = quests.filter(q => q.isClaimed).length;
-  const completed = quests.filter(q => q.current >= q.target).length;
+const QuestCard = ({ quest, onClaim, claimingId }) => {
+  const { id, title, desc, target, current, isClaimed } = quest;
+  const theme = QUEST_THEMES[id] || QUEST_THEMES.xp;
+  const pct = Math.min(100, (current / target) * 100);
+  const isCompleted = current >= target;
+  const isClaiming = claimingId === id;
 
   return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 10,
-      background: '#fff',
-      borderRadius: S.cardRadius,
-      border: `2px solid ${S.border}`,
-      padding: '12px 16px',
-    }}>
-      {/* Mini progress circles */}
-      {quests.map((q, i) => {
-        const theme = questTheme[q.id] || questTheme.xp;
-        const isDone = q.current >= q.target;
-        const isClaimed = q.isClaimed;
-        return (
-          <div key={q.id} style={{
-            width: 32, height: 32, borderRadius: '50%',
-            background: isClaimed ? S.greenLight : isDone ? theme.barBg : S.grayLight,
-            border: `2px solid ${isClaimed ? S.green : isDone ? theme.bar : S.border}`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 14,
-          }}>
-            {isClaimed ? '✓' : q.icon}
-          </div>
-        );
-      })}
-
-      <div style={{ flex: 1 }} />
-      <div style={{ textAlign: 'right' }}>
-        <div style={{ fontSize: 16, fontWeight: 900, color: S.text }}>
-          {done}/{total}
+    <div
+      className={`bg-white rounded-[20px] p-4 md:p-5 border-2 flex flex-col gap-3.5 transition-colors ${
+        isClaimed
+          ? 'border-[#E5E5E5] opacity-80'
+          : isCompleted
+          ? 'border-[#FFC800]'
+          : 'border-[#E5E5E5]'
+      }`}
+    >
+      <div className="flex items-center gap-3.5">
+        <div
+          className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+          style={{ backgroundColor: theme.iconBg }}
+        >
+          {theme.icon}
         </div>
-        <div style={{ fontSize: 11, fontWeight: 700, color: S.gray }}>
-          đã nhận
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-[16px] font-black text-[#3C3C3C]">{title}</h3>
+            {isClaimed && (
+              <span className="text-[12px] font-extrabold bg-[#EDFBD0] text-[#256600] px-2 py-0.5 rounded-md">
+                XONG
+              </span>
+            )}
+          </div>
+          <p className="text-[13px] font-semibold text-[#525252] mt-0.5">
+            {desc}
+          </p>
+        </div>
+
+        <div className="shrink-0 bg-[#FFF8E0] rounded-xl px-3 py-1.5 text-center">
+          <div className="text-[14px] font-black text-[#7A4F00] leading-none tabular-nums">
+            +15
+          </div>
+          <div className="text-[12px] font-extrabold text-[#7A4F00] mt-0.5">
+            XP
+          </div>
         </div>
       </div>
+
+      {/* Progress */}
+      <div>
+        <div className="flex justify-between text-[12px] font-extrabold mb-1.5">
+          <span className="text-[#525252]">Tiến độ</span>
+          <span
+            className="tabular-nums"
+            style={{ color: isCompleted ? theme.accentText : '#525252' }}
+          >
+            {Math.min(current, target)} / {target}
+          </span>
+        </div>
+        <div
+          className="h-3.5 rounded-full overflow-hidden"
+          style={{ backgroundColor: theme.barBg }}
+        >
+          <div
+            className="h-full rounded-full transition-all duration-500 ease-out"
+            style={{ width: `${pct}%`, backgroundColor: theme.bar }}
+          />
+        </div>
+      </div>
+
+      {isCompleted && !isClaimed && (
+        <DuoButton
+          variant="yellow"
+          disabled={isClaiming}
+          onClick={() => onClaim(id)}
+        >
+          {isClaiming ? 'Đang nhận...' : 'Nhận thưởng +15 XP'}
+        </DuoButton>
+      )}
+
+      {isClaimed && (
+        <div className="h-[46px] rounded-[14px] border-2 border-[#E5E5E5] bg-[#F7F7F7] flex items-center justify-center text-[14px] font-extrabold text-[#525252]">
+          Đã nhận thưởng hôm nay
+        </div>
+      )}
     </div>
   );
 };
 
-/* ─── Main page ─── */
 const QuestsPage = () => {
   const [quests, setQuests] = useState(null);
-  const [claiming, setClaiming] = useState(false);
+  const [claimingId, setClaimingId] = useState(null);
 
-  useEffect(() => { loadQuests(); }, []);
-
-  const loadQuests = () => setQuests(getDailyQuests());
+  useEffect(() => {
+    setQuests(getDailyQuests());
+  }, []);
 
   const handleClaim = async (type) => {
-    setClaiming(true);
+    setClaimingId(type);
     try {
       if (claimQuestReward(type)) {
         await addCustomXP(15);
-        loadQuests();
+        setQuests(getDailyQuests());
       }
     } catch (err) {
       console.error(err);
     } finally {
-      setClaiming(false);
+      setClaimingId(null);
     }
   };
 
@@ -317,7 +191,6 @@ const QuestsPage = () => {
       id: 'xp',
       title: 'Thợ săn điểm số',
       desc: 'Đạt 50 XP trong ngày',
-      icon: '⚡',
       target: 50,
       current: quests.xp,
       isClaimed: quests.claimed.xp,
@@ -325,8 +198,7 @@ const QuestsPage = () => {
     {
       id: 'sessions',
       title: 'Kỷ luật thép',
-      desc: 'Hoàn thành 3 vòng Ôn tập',
-      icon: '🔥',
+      desc: 'Hoàn thành 3 vòng ôn tập',
       target: 3,
       current: quests.sessions,
       isClaimed: quests.claimed.sessions,
@@ -335,97 +207,59 @@ const QuestsPage = () => {
       id: 'words',
       title: 'Mở rộng vốn từ',
       desc: 'Thêm 5 từ vựng mới',
-      icon: '🌱',
       target: 5,
       current: quests.words,
       isClaimed: quests.claimed.words,
     },
   ];
 
-  const allClaimed = questList.every(q => q.isClaimed);
+  const doneCount = questList.filter((q) => q.isClaimed).length;
+  const allClaimed = doneCount === questList.length;
 
   return (
-    <>
-      <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(14px); }
-          to   { opacity: 1; transform: none; }
-        }
-      `}</style>
-
-      <div style={{
-        width: '100%',
-        minHeight: '100%',
-        background: S.grayLight,
-        display: 'flex',
-        flexDirection: 'column',
-        paddingBottom: 'calc(64px + env(safe-area-inset-bottom, 0px) + 20px)',
-      }}>
-
-        {/* ── Sticky header ── */}
-        <div style={{
-          background: '#fff',
-          borderBottom: `2px solid ${S.border}`,
-          padding: '20px 20px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          position: 'sticky', top: 0, zIndex: 10,
-        }}>
-          <span style={{ fontSize: 36, marginBottom: 6 }}>🎁</span>
-          <h1 style={{ fontSize: 20, fontWeight: 900, color: S.text, marginBottom: 4 }}>
-            Nhiệm Vụ Hằng Ngày
-          </h1>
-          <Countdown />
-        </div>
-
-        {/* ── Body ── */}
-        <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-
-          {/* All done banner */}
-          {allClaimed && (
-            <div style={{
-              background: S.greenLight,
-              border: `2px solid ${S.green}`,
-              borderRadius: S.cardRadius,
-              padding: '16px 20px',
-              display: 'flex', alignItems: 'center', gap: 12,
-              animation: 'fadeInUp .35s ease',
-            }}>
-              <span style={{ fontSize: 32 }}>🎉</span>
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 900, color: S.greenDark }}>
-                  Hoàn thành tất cả!
-                </div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: S.greenDark, opacity: 0.8 }}>
-                  Quay lại ngày mai để nhận nhiệm vụ mới.
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Summary */}
-          <SummaryStrip quests={questList} />
-
-          {/* Quest cards */}
-          {questList.map((q, i) => (
-            <div key={q.id} style={{ animation: `fadeInUp .3s ease ${i * 0.07}s both` }}>
-              <QuestCard quest={q} onClaim={handleClaim} claiming={claiming} />
-            </div>
-          ))}
-
-          {/* Info note */}
-          <p style={{
-            textAlign: 'center', fontSize: 12,
-            fontWeight: 600, color: S.gray,
-            padding: '4px 0',
-          }}>
-            Nhiệm vụ reset lúc nửa đêm mỗi ngày
-          </p>
-        </div>
+    <div className="w-full max-w-[680px] mx-auto px-4 md:px-6 py-5 pb-10 flex flex-col gap-4">
+      <div className="bg-white border-2 border-[#E5E5E5] rounded-[22px] p-5 text-center flex flex-col items-center gap-2">
+        <h1 className="text-[22px] font-black text-[#3C3C3C]">
+          Nhiệm vụ hằng ngày
+        </h1>
+        <Countdown />
+        <p className="text-[13px] font-bold text-[#525252] mt-1 tabular-nums">
+          Đã hoàn thành {doneCount} / {questList.length} nhiệm vụ
+        </p>
       </div>
-    </>
+
+      {allClaimed && (
+        <div className="bg-[#EDFBD0] border-2 border-[#2E7D00] rounded-[20px] p-4 flex items-center gap-3 animate-fade-in-up">
+          <div className="w-10 h-10 rounded-xl bg-[#2E7D00] text-white flex items-center justify-center shrink-0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+          <div>
+            <div className="text-[15px] font-black text-[#357D00]">
+              Hoàn thành tất cả!
+            </div>
+            <div className="text-[13px] font-semibold text-[#256600]">
+              Quay lại ngày mai để nhận nhiệm vụ mới.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {questList.map((q, i) => (
+        <div
+          key={q.id}
+          className="animate-fade-in-up"
+          style={{ animationDelay: `${i * 0.05}s` }}
+        >
+          <QuestCard
+            quest={q}
+            onClaim={handleClaim}
+            claimingId={claimingId}
+          />
+        </div>
+      ))}
+    </div>
   );
 };
 

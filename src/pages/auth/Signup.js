@@ -3,6 +3,19 @@ import { useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { useAuth } from '../../contexts/AuthContext';
 
+const EyeIcon = ({ open }) =>
+  open ? (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  ) : (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+      <line x1="1" y1="1" x2="23" y2="23" />
+    </svg>
+  );
+
 const SignupPage = () => {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -18,229 +31,181 @@ const SignupPage = () => {
 
   const handleSignup = async (e) => {
     e.preventDefault();
-    if (!agreed) return;
+    if (!agreed) {
+      setError('Vui lòng đồng ý với Chính sách bảo mật để tiếp tục.');
+      return;
+    }
+    if (!username.trim() || !email.trim() || !password) {
+      setError('Vui lòng điền đầy đủ thông tin.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Mật khẩu phải có ít nhất 6 ký tự.');
+      return;
+    }
     if (password !== confirmPassword) {
-      setError('Mật khẩu nhập lại không khớp');
+      setError('Mật khẩu nhập lại không khớp.');
       return;
     }
     setError('');
     setLoading(true);
     try {
-      await register({ email, password, username, name: username, role: 'student' });
+      await register({
+        email: email.trim(),
+        password,
+        username: username.trim(),
+        name: username.trim(),
+        role: 'student',
+      });
       navigate('/login');
     } catch (err) {
-      setError(err.detail || 'Có lỗi xảy ra khi đăng ký');
+      setError(err.detail || 'Có lỗi xảy ra khi đăng ký.');
     } finally {
       setLoading(false);
     }
   };
 
-  /* ─── shared styles ─── */
-  const field = {
-    width: '100%',
-    height: 52,
-    padding: '0 18px',
-    background: 'var(--surface)',
-    border: '2px solid transparent',
-    borderRadius: 16,
-    fontSize: 15,
-    fontWeight: 600,
-    color: '#4B4B4B',
-    fontFamily: 'var(--font)',
-    outline: 'none',
-    transition: 'border-color 0.2s, background 0.2s',
-  };
-
-  const focusField = e => { e.target.style.borderColor = 'var(--blue)'; e.target.style.background = 'white'; };
-  const blurField = e => { e.target.style.borderColor = 'transparent'; e.target.style.background = 'var(--surface)'; };
-
   return (
-    <div style={{
-      minHeight: '100svh',
-      width: '100%',
-      background: 'var(--green)',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-    }}>
-
-      {/* ── Top green area ── */}
-      <div style={{
-        padding: '50px 24px 36px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 12,
-      }}>
-        <div style={{
-          width: 80, height: 80,
-          background: 'white',
-          borderRadius: 24,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 44,
-          boxShadow: '0 6px 20px rgba(0,0,0,0.15)',
-        }}>
-          🦉
+    <div className="flex-1 w-full bg-[#2E7D00] flex flex-col min-h-[100dvh] md:min-h-[600px] overflow-y-auto">
+      {/* Top green branding */}
+      <div className="pt-10 pb-6 px-6 flex flex-col items-center gap-2.5 shrink-0 safe-top">
+        <div className="w-[64px] h-[64px] bg-white rounded-[20px] flex items-center justify-center text-[#256600] font-black text-[34px] shadow-[0_6px_20px_rgba(0,0,0,0.14)]">
+          E
         </div>
-        <h1 style={{
-          color: 'white', fontSize: 36, fontWeight: 900,
-          fontFamily: 'var(--font)', letterSpacing: '-0.5px',
-        }}>
+        <h1 className="text-white text-[28px] font-black tracking-tight leading-none">
           Learn E
         </h1>
       </div>
 
-      {/* ── White card ── */}
-      <div style={{
-        flex: 1, width: '100%',
-        background: 'white',
-        borderRadius: '32px 32px 0 0',
-        padding: '28px 24px 32px',
-        boxShadow: '0 -8px 24px rgba(0,0,0,0.08)',
-        display: 'flex', flexDirection: 'column', gap: 14,
-      }}>
-
-        {/* Heading */}
-        <div style={{ textAlign: 'center', marginBottom: 4 }}>
-          <h2 style={{ fontSize: 22, fontWeight: 900, color: '#4B4B4B', fontFamily: 'var(--font)' }}>
-            Tạo tài khoản
-          </h2>
-          <p style={{ fontSize: 14, color: '#888', fontWeight: 600, marginTop: 4, fontFamily: 'var(--font)' }}>
+      {/* White card */}
+      <div className="flex-1 w-full bg-white rounded-t-[32px] px-6 pt-7 pb-8 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] flex flex-col safe-bottom">
+        <div className="text-center mb-5">
+          <h2 className="text-[22px] font-black text-[#3C3C3C]">Tạo tài khoản</h2>
+          <p className="text-[14px] text-[#525252] font-semibold mt-1">
             và bắt đầu học tập ngay hôm nay!
           </p>
         </div>
 
-        {/* Error */}
-        {error && (
-          <div style={{
-            color: 'var(--red)', fontSize: 14, fontWeight: 600,
-            textAlign: 'center', background: 'rgba(255,75,75,0.1)',
-            padding: '12px 16px', borderRadius: 12, fontFamily: 'var(--font)',
-          }}>
-            {error}
+        <form onSubmit={handleSignup} className="flex flex-col gap-3" noValidate>
+          {error && (
+            <div
+              role="alert"
+              className="text-[#B71C1C] text-[14px] font-bold text-center bg-[#FFF0F0] border border-[#C62828]/30 px-4 py-3 rounded-xl animate-fade-in-down"
+            >
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="signup-username" className="sr-only">
+              Tên đăng nhập
+            </label>
+            <input
+              id="signup-username"
+              type="text"
+              autoComplete="username"
+              placeholder="Tên đăng nhập"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="app-input h-[50px]"
+            />
           </div>
-        )}
 
-        {/* Username */}
-        <input
-          type="text" placeholder="Tên đăng nhập"
-          value={username} onChange={e => setUsername(e.target.value)} required
-          style={field} onFocus={focusField} onBlur={blurField}
-        />
+          <div>
+            <label htmlFor="signup-email" className="sr-only">
+              Email
+            </label>
+            <input
+              id="signup-email"
+              type="email"
+              autoComplete="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="app-input h-[50px]"
+            />
+          </div>
 
-        {/* Email */}
-        <input
-          type="email" placeholder="Email"
-          value={email} onChange={e => setEmail(e.target.value)} required
-          style={field} onFocus={focusField} onBlur={blurField}
-        />
+          <div className="relative flex items-center">
+            <label htmlFor="signup-password" className="sr-only">
+              Mật khẩu
+            </label>
+            <input
+              id="signup-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              placeholder="Mật khẩu (tối thiểu 6 ký tự)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="app-input h-[50px] pr-12"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              className="absolute right-2 w-9 h-9 rounded-lg flex items-center justify-center text-[#595959] hover:text-[#3C3C3C] hover:bg-[#EFEFEF] transition-colors"
+            >
+              <EyeIcon open={showPassword} />
+            </button>
+          </div>
 
-        {/* Password */}
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-          <input
-            type={showPassword ? 'text' : 'password'} placeholder="Mật khẩu"
-            value={password} onChange={e => setPassword(e.target.value)} required
-            style={{ ...field, paddingRight: 48 }}
-            onFocus={focusField} onBlur={blurField}
-          />
-          <span
-            onClick={() => setShowPassword(v => !v)}
-            style={{ position: 'absolute', right: 14, fontSize: 18, color: 'var(--gray)', cursor: 'pointer', userSelect: 'none' }}
+          <div className="relative flex items-center">
+            <label htmlFor="signup-confirm" className="sr-only">
+              Nhập lại mật khẩu
+            </label>
+            <input
+              id="signup-confirm"
+              type={showConfirmPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              placeholder="Nhập lại mật khẩu"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="app-input h-[50px] pr-12"
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((v) => !v)}
+              aria-label={showConfirmPassword ? 'Ẩn mật khẩu nhập lại' : 'Hiện mật khẩu nhập lại'}
+              className="absolute right-2 w-9 h-9 rounded-lg flex items-center justify-center text-[#595959] hover:text-[#3C3C3C] hover:bg-[#EFEFEF] transition-colors"
+            >
+              <EyeIcon open={showConfirmPassword} />
+            </button>
+          </div>
+
+          <label className="flex items-start gap-3 cursor-pointer select-none mt-2">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+              className="mt-0.5 w-5 h-5 rounded-md accent-[#2E7D00] shrink-0 cursor-pointer"
+            />
+            <span className="text-[13px] text-[#4A4A4A] font-semibold leading-snug">
+              Tôi đã đọc và đồng ý với{' '}
+              <span className="text-[#256600] font-bold">Chính sách bảo mật</span>{' '}
+              của ứng dụng.
+            </span>
+          </label>
+
+          <DuoButton
+            type="submit"
+            variant="primary"
+            disabled={!agreed || loading}
+            className="mt-2"
           >
-            {showPassword ? '👁️‍🗨️' : '👁️'}
-          </span>
-        </div>
+            {loading ? 'Đang xử lý...' : 'Đăng ký'}
+          </DuoButton>
+        </form>
 
-        {/* Confirm password */}
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-          <input
-            type={showConfirmPassword ? 'text' : 'password'} placeholder="Nhập lại mật khẩu"
-            value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required
-            style={{ ...field, paddingRight: 48 }}
-            onFocus={focusField} onBlur={blurField}
-          />
-          <span
-            onClick={() => setShowConfirmPassword(v => !v)}
-            style={{ position: 'absolute', right: 14, fontSize: 18, color: 'var(--gray)', cursor: 'pointer', userSelect: 'none' }}
-          >
-            {showConfirmPassword ? '👁️‍🗨️' : '👁️'}
-          </span>
-        </div>
-
-        {/* Social link row */}
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          marginTop: 4,
-        }}>
-          <span style={{ fontSize: 13, color: '#777', fontWeight: 700, fontFamily: 'var(--font)' }}>
-            Liên kết tài khoản
-          </span>
-          <div style={{ display: 'flex', gap: 10 }}>
-            {[
-              { label: 'f', bg: '#1877F2', color: 'white' },
-              { label: '🍎', bg: '#1a1a1a', color: 'white' },
-            ].map(({ label, bg, color }) => (
-              <button
-                key={label}
-                style={{
-                  width: 38, height: 38, borderRadius: 10,
-                  background: bg, border: 'none', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 18, fontWeight: 900, color, fontFamily: 'var(--font)',
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Terms checkbox */}
-        <div
-          style={{ display: 'flex', alignItems: 'flex-start', gap: 12, cursor: 'pointer', marginTop: 8 }}
-          onClick={() => setAgreed(v => !v)}
-        >
-          <div style={{
-            width: 24, height: 24, flexShrink: 0,
-            borderRadius: 8,
-            border: `2px solid ${agreed ? 'var(--green)' : 'var(--border)'}`,
-            background: agreed ? 'var(--green)' : 'transparent',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            transition: 'all 0.2s',
-          }}>
-            {agreed && (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
-            )}
-          </div>
-          <span style={{ fontSize: 13, color: '#777', fontWeight: 500, lineHeight: 1.5, fontFamily: 'var(--font)' }}>
-            Tôi đã đọc và đồng ý với{' '}
-            <span style={{ color: 'var(--green)', fontWeight: 700 }}>Chính sách bảo mật</span>{' '}
-            của ứng dụng.
-          </span>
-        </div>
-
-        {/* Submit */}
-        <DuoButton type="submit" variant="primary" disabled={!agreed || loading} onClick={handleSignup}>
-          {loading ? 'Đang xử lý...' : 'Đăng ký'}
-        </DuoButton>
-
-        {/* Login link */}
-        <div style={{
-          textAlign: 'center',
-          fontSize: 14, color: '#888', fontWeight: 600, fontFamily: 'var(--font)',
-        }}>
+        <div className="text-center mt-auto pt-6 text-[14px] text-[#525252] font-semibold">
           Đã có tài khoản?{' '}
-          <span
+          <button
+            type="button"
             onClick={() => navigate('/login')}
-            style={{ color: 'var(--green)', fontWeight: 900, cursor: 'pointer' }}
+            className="text-[#256600] hover:underline font-black"
           >
             Đăng nhập
-          </span>
+          </button>
         </div>
-
       </div>
     </div>
   );
