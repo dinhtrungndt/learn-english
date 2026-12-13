@@ -146,6 +146,27 @@ export const addCustomStory = ({ title, subtitle = '', category = 'Tự tải l�
   return newStory;
 };
 
+export const updateCustomStory = (id, { title, subtitle = '', category = 'Tự tải lên', level = 'A2', content, summaryVi = '' }) => {
+  const current = getCustomStories();
+  let updatedStory = null;
+  const next = current.map((s) => {
+    if (s.id !== id) return s;
+    updatedStory = {
+      ...s,
+      title: title.trim(),
+      subtitle: subtitle.trim(),
+      category: category || 'Tự tải lên',
+      level: level || 'A2',
+      content: content.trim(),
+      summaryVi: summaryVi.trim(),
+      updatedAt: Date.now(),
+    };
+    return updatedStory;
+  });
+  saveCustomStories(next);
+  return updatedStory;
+};
+
 export const deleteCustomStory = (id) => {
   const current = getCustomStories();
   saveCustomStories(current.filter((s) => s.id !== id));
