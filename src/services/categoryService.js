@@ -1,9 +1,42 @@
 import apiClient from './apiClient';
 
+const CATEGORY_ORDER_KEY = 'le_category_order_v1';
+
+export const getCategoryOrder = () => {
+  try {
+    const raw = localStorage.getItem(CATEGORY_ORDER_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+export const saveCategoryOrder = (ids) => {
+  try {
+    localStorage.setItem(CATEGORY_ORDER_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+export const sortCategoriesBySavedOrder = (categories) => {
+  if (!Array.isArray(categories)) return [];
+  const order = getCategoryOrder();
+  if (order.length === 0) return categories;
+
+  const indexMap = new Map(order.map((id, idx) => [String(id), idx]));
+  return [...categories].sort((a, b) => {
+    const ia = indexMap.has(String(a.id)) ? indexMap.get(String(a.id)) : Number.MAX_SAFE_INTEGER;
+    const ib = indexMap.has(String(b.id)) ? indexMap.get(String(b.id)) : Number.MAX_SAFE_INTEGER;
+    return ia - ib;
+  });
+};
+
 export const getCategories = async () => {
   try {
     const response = await apiClient.get('/categories/');
-    return response.data;
+    return sortCategoriesBySavedOrder(response.data);
   } catch (error) {
     throw error.response?.data || { detail: 'Lỗi lấy danh sách thư mục' };
   }
@@ -12,6 +45,10 @@ export const getCategories = async () => {
 export const createCategory = async (name) => {
   try {
     const response = await apiClient.post('/categories/', { name });
+    const order = getCategoryOrder();
+    if (response.data?.id) {
+      saveCategoryOrder([...order, String(response.data.id)]);
+    }
     return response.data;
   } catch (error) {
     throw error.response?.data || { detail: 'Lỗi tạo thư mục' };
@@ -21,6 +58,8 @@ export const createCategory = async (name) => {
 export const deleteCategory = async (id) => {
   try {
     const response = await apiClient.delete(`/categories/${id}`);
+    const order = getCategoryOrder().filter((item) => String(item) !== String(id));
+    saveCategoryOrder(order);
     return response.data;
   } catch (error) {
     throw error.response?.data || { detail: 'Lỗi xóa thư mục' };
