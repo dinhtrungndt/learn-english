@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { getAllVocabularies } from '../../services/vocabService';
-import { playAudio } from '../../utils/speech';
+import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 
 const SpeakerRow = ({ word }) => (
   <div className="flex items-center justify-center gap-3">
@@ -58,6 +58,7 @@ const TestPage = () => {
     fetchData();
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      stopAudio();
     };
   }, [categoryId]);
 
@@ -85,6 +86,7 @@ const TestPage = () => {
   const setupExercise = (index, exs, all = allVocabsRef.current) => {
     const ex = exs[index];
     if (!ex) return;
+    stopAudio();
     setTypedAnswer('');
     setFeedback(null);
     setSelectedOption(null);
@@ -101,7 +103,7 @@ const TestPage = () => {
       setOptions([ex.vocab, ...distractors].sort(() => 0.5 - Math.random()));
       if (ex.type === 'quiz_listen') {
         if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 400);
+        timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 250);
       }
     }
   };
@@ -130,11 +132,10 @@ const TestPage = () => {
     if (!currentExercise) return;
 
     setFeedback(isCorrect ? 'correct' : 'incorrect');
+    playFeedbackSound(isCorrect);
     if (isCorrect) {
-      playAudio('Correct', 'normal', 'en-US');
       setScore((prev) => prev + 1);
     } else {
-      playAudio('Incorrect', 'normal', 'en-US');
       setMistakesList((prev) => [...prev, currentExercise.vocab]);
     }
 

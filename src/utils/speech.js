@@ -3,8 +3,13 @@ import { API_CONFIG } from '../config';
 const DICT_CACHE_KEY = 'le_dict_audio_cache_v1';
 const MAX_CACHE_ENTRIES = 300;
 
+let activeRequestId = 0;
 let currentAudio = null;
+let activeFetchController = null;
+let fallbackTimer = null;
+let fallbackVoicesHandler = null;
 let memoryDictCache = null;
+let audioCtx = null;
 
 const loadDictCache = () => {
   if (memoryDictCache) return memoryDictCache;
@@ -37,9 +42,45 @@ const getPlaybackRate = (speed) => {
   return 1.0;
 };
 
+const clearFallbackListeners = () => {
+  if (fallbackTimer) {
+    clearTimeout(fallbackTimer);
+    fallbackTimer = null;
+  }
+  if (
+    fallbackVoicesHandler &&
+    typeof window !== 'undefined' &&
+    window.speechSynthesis
+  ) {
+    try {
+      window.speechSynthesis.removeEventListener('voiceschanged', fallbackVoicesHandler);
+    } catch {
+      // ignore
+    }
+    fallbackVoicesHandler = null;
+  }
+};
+
+/**
+ * Immediately stop any active audio, in-flight fetch, fallback timer, or speech synthesis.
+ */
 export const stopAudio = () => {
+  activeRequestId += 1;
+  clearFallbackListeners();
+
+  if (activeFetchController) {
+    try {
+      activeFetchController.abort();
+    } catch {
+      // ignore
+    }
+    activeFetchController = null;
+  }
+
   if (currentAudio) {
     try {
+      currentAudio.onended = null;
+      currentAudio.onerror = null;
       currentAudio.pause();
       currentAudio.src = '';
     } catch {
@@ -47,31 +88,89 @@ export const stopAudio = () => {
     }
     currentAudio = null;
   }
+
   if (typeof window !== 'undefined' && window.speechSynthesis) {
-    window.speechSynthesis.cancel();
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
   }
 };
 
-const playAudioUrl = (url, playbackRate = 1.0) =>
+/**
+ * Instant, zero-latency feedback sound (no network, never overlaps with speech).
+ */
+export const playFeedbackSound = (isCorrect) => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!audioCtx) audioCtx = new AudioCtx();
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (isCorrect) {
+      // Crisp bright 2-note chime
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(523.25, now); // C5
+      osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    } else {
+      // Soft low short buzz
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.18);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    }
+  } catch {
+    // ignore audio context errors
+  }
+};
+
+const playAudioUrl = (url, playbackRate = 1.0, requestId) =>
   new Promise((resolve, reject) => {
+    if (requestId !== activeRequestId) {
+      resolve(false);
+      return;
+    }
+
     const audio = new Audio(url);
     audio.preload = 'auto';
     audio.playbackRate = playbackRate;
     currentAudio = audio;
 
-    audio.onended = () => {
+    const cleanup = () => {
+      audio.onended = null;
+      audio.onerror = null;
       if (currentAudio === audio) currentAudio = null;
+    };
+
+    audio.onended = () => {
+      cleanup();
       resolve(true);
     };
     audio.onerror = () => {
-      if (currentAudio === audio) currentAudio = null;
+      cleanup();
       reject(new Error('Audio playback failed'));
     };
 
     const playPromise = audio.play();
     if (playPromise && typeof playPromise.then === 'function') {
       playPromise.catch((err) => {
-        if (currentAudio === audio) currentAudio = null;
+        cleanup();
         reject(err);
       });
     }
@@ -83,24 +182,28 @@ const isSingleEnglishWord = (text, lang) =>
 /**
  * Tier 1: Real native human recording from Free Dictionary API (single English words only).
  */
-const fetchDictionaryAudioUrl = async (word, lang = 'en-US') => {
+const fetchDictionaryAudioUrl = async (word, lang = 'en-US', requestId) => {
   const normalized = word.trim().toLowerCase();
   const isUk = lang.toLowerCase().includes('gb');
   const cacheKey = `${normalized}|${isUk ? 'uk' : 'us'}`;
   const cache = loadDictCache();
 
   if (Object.prototype.hasOwnProperty.call(cache, cacheKey)) {
-    return cache[cacheKey]; // string URL or null
+    return cache[cacheKey];
   }
 
+  const controller = new AbortController();
+  activeFetchController = controller;
+  const timer = setTimeout(() => controller.abort(), 3000);
+
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
     const res = await fetch(
       `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(normalized)}`,
       { signal: controller.signal }
     );
     clearTimeout(timer);
+    if (activeFetchController === controller) activeFetchController = null;
+    if (requestId !== activeRequestId) return null;
 
     if (!res.ok) {
       saveDictCache(cacheKey, null);
@@ -108,15 +211,22 @@ const fetchDictionaryAudioUrl = async (word, lang = 'en-US') => {
     }
 
     const data = await res.json();
-    const phonetics = (data[0]?.phonetics || []).filter((p) => p.audio && p.audio.startsWith('http'));
+    if (requestId !== activeRequestId) return null;
 
+    const phonetics = (data[0]?.phonetics || []).filter(
+      (p) => p.audio && p.audio.startsWith('http')
+    );
     const preferredToken = isUk ? '-uk' : '-us';
-    const preferred = phonetics.find((p) => p.audio.toLowerCase().includes(preferredToken));
+    const preferred = phonetics.find((p) =>
+      p.audio.toLowerCase().includes(preferredToken)
+    );
     const chosenUrl = preferred?.audio || phonetics[0]?.audio || null;
 
     saveDictCache(cacheKey, chosenUrl);
     return chosenUrl;
   } catch {
+    clearTimeout(timer);
+    if (activeFetchController === controller) activeFetchController = null;
     return null;
   }
 };
@@ -135,7 +245,7 @@ const buildBackendTtsUrl = (text, speed, lang) => {
 };
 
 /**
- * Tier 3: Improved browser Web Speech API fallback (handles async voice loading).
+ * Tier 3: Improved browser Web Speech API fallback (handles async voice loading + cancellation).
  */
 const pickBestVoice = (voices, lang) => {
   const target = lang.toLowerCase();
@@ -144,7 +254,9 @@ const pickBestVoice = (voices, lang) => {
   if (matching.length === 0) return null;
 
   return (
-    matching.find((v) => /natural|neural|online/i.test(v.name) && v.lang.toLowerCase() === target) ||
+    matching.find(
+      (v) => /natural|neural|online/i.test(v.name) && v.lang.toLowerCase() === target
+    ) ||
     matching.find((v) => /google/i.test(v.name) && v.lang.toLowerCase() === target) ||
     matching.find((v) => v.lang.toLowerCase() === target) ||
     matching.find((v) => /natural|neural|google/i.test(v.name)) ||
@@ -152,13 +264,19 @@ const pickBestVoice = (voices, lang) => {
   );
 };
 
-const speakWithBrowserFallback = (text, speed = 'normal', lang = 'en-US') => {
+const speakWithBrowserFallback = (text, speed = 'normal', lang = 'en-US', requestId) => {
+  if (requestId !== activeRequestId) return;
   if (typeof window === 'undefined' || !window.speechSynthesis) {
     console.warn('Trình duyệt không hỗ trợ Web Speech API');
     return;
   }
 
+  let spoken = false;
   const doSpeak = () => {
+    if (spoken || requestId !== activeRequestId) return;
+    spoken = true;
+    clearFallbackListeners();
+
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = lang;
@@ -175,18 +293,15 @@ const speakWithBrowserFallback = (text, speed = 'normal', lang = 'en-US') => {
   if (window.speechSynthesis.getVoices().length > 0) {
     doSpeak();
   } else {
-    const onVoices = () => {
-      window.speechSynthesis.removeEventListener('voiceschanged', onVoices);
-      doSpeak();
-    };
-    window.speechSynthesis.addEventListener('voiceschanged', onVoices);
-    // Safety timeout in case event never fires
-    setTimeout(doSpeak, 250);
+    fallbackVoicesHandler = doSpeak;
+    window.speechSynthesis.addEventListener('voiceschanged', fallbackVoicesHandler);
+    fallbackTimer = setTimeout(doSpeak, 250);
   }
 };
 
 /**
- * Play natural, IPA-accurate pronunciation using:
+ * Play natural, IPA-accurate pronunciation with strict single-channel locking
+ * so two voices NEVER overlap:
  * 1) Real human dictionary recording (for single English words)
  * 2) Backend Edge Neural TTS (for sentences, Vietnamese, or missing dictionary audio)
  * 3) Improved Web Speech API fallback (offline / backend unavailable)
@@ -196,16 +311,20 @@ export const playAudio = async (text, speed = 'normal', lang = 'en-US') => {
   if (!cleaned) return;
 
   stopAudio();
+  const requestId = activeRequestId;
   const rate = getPlaybackRate(speed);
 
   // Tier 1: Real human recording for single English words
   if (isSingleEnglishWord(cleaned, lang)) {
-    const dictUrl = await fetchDictionaryAudioUrl(cleaned, lang);
+    const dictUrl = await fetchDictionaryAudioUrl(cleaned, lang, requestId);
+    if (requestId !== activeRequestId) return;
+
     if (dictUrl) {
       try {
-        await playAudioUrl(dictUrl, rate);
+        await playAudioUrl(dictUrl, rate, requestId);
         return;
       } catch {
+        if (requestId !== activeRequestId) return;
         // fall through to Tier 2
       }
     }
@@ -214,12 +333,13 @@ export const playAudio = async (text, speed = 'normal', lang = 'en-US') => {
   // Tier 2: Backend Microsoft Edge Neural TTS
   try {
     const ttsUrl = buildBackendTtsUrl(cleaned, speed, lang);
-    await playAudioUrl(ttsUrl, 1.0); // speed already applied cleanly on server
+    await playAudioUrl(ttsUrl, 1.0, requestId);
     return;
   } catch {
+    if (requestId !== activeRequestId) return;
     // fall through to Tier 3
   }
 
   // Tier 3: Improved browser Web Speech API
-  speakWithBrowserFallback(cleaned, speed, lang);
+  speakWithBrowserFallback(cleaned, speed, lang, requestId);
 };

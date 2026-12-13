@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { recordStudySession } from '../../services/authService';
 import { getAllVocabularies, getVocabulariesForReview, reviewVocabulary } from '../../services/vocabService';
-import { playAudio } from '../../utils/speech';
+import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 
 /* ─── Audio controls ─── */
 const SpeakerRow = ({ word, className = '' }) => (
@@ -326,6 +326,7 @@ const PracticePage = () => {
     fetchData();
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      stopAudio();
     };
   }, [categoryId]);
 
@@ -355,6 +356,7 @@ const PracticePage = () => {
   const setupExercise = (index, exs, all = allVocabsRef.current) => {
     const ex = exs[index];
     if (!ex) return;
+    stopAudio();
     setFeedback(null);
     setSelectedOption(null);
     if (ex.type === 'quiz_en_to_vi' || ex.type === 'quiz_listen') {
@@ -365,7 +367,7 @@ const PracticePage = () => {
       setOptions([ex.vocab, ...distractors].sort(() => 0.5 - Math.random()));
       if (ex.type === 'quiz_listen') {
         if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 400);
+        timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 250);
       }
     }
   };
@@ -410,7 +412,9 @@ const PracticePage = () => {
     if (!currentExercise) return;
 
     setFeedback(isCorrect ? 'correct' : 'incorrect');
-    if (isCorrect) playAudio('Correct', 'normal', 'en-US');
+    if (currentExercise.type !== 'flashcard') {
+      playFeedbackSound(isCorrect);
+    }
 
     const updatedMistakes = new Set(mistakes);
     let updatedExercises = exercises;
