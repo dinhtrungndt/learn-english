@@ -446,10 +446,10 @@ const PracticePage = () => {
         .sort(() => 0.5 - Math.random())
         .slice(0, 3);
       setOptions([ex.vocab, ...distractors].sort(() => 0.5 - Math.random()));
-      if (ex.type === 'quiz_listen') {
-        if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 250);
-      }
+    }
+    if (ex.type === 'quiz_en_to_vi' || ex.type === 'quiz_listen' || ex.type === 'flashcard') {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 180);
     }
   };
 
@@ -510,6 +510,9 @@ const PracticePage = () => {
     if (currentExercise.type !== 'flashcard') {
       playFeedbackSound(isCorrect);
     }
+    if (currentExercise.type === 'type_word') {
+      setTimeout(() => playAudio(currentExercise.vocab.word), 220);
+    }
 
     const updatedMistakes = new Set(mistakes);
     let updatedExercises = exercises;
@@ -524,7 +527,15 @@ const PracticePage = () => {
 
     const nextIndex = currentIndex + 1;
     const isFlashcard = currentExercise.type === 'flashcard';
-    const delay = isFlashcard ? 0 : isCorrect ? 850 : 1850;
+    const delay = isFlashcard
+      ? 0
+      : currentExercise.type === 'type_word'
+      ? isCorrect
+        ? 1350
+        : 2100
+      : isCorrect
+      ? 850
+      : 1850;
 
     // Persist immediately so closing/reloading mid-delay still resumes cleanly
     if (nextIndex < updatedExercises.length) {

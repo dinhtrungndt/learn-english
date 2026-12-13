@@ -102,10 +102,10 @@ const TestPage = () => {
         .sort(() => 0.5 - Math.random())
         .slice(0, 3);
       setOptions([ex.vocab, ...distractors].sort(() => 0.5 - Math.random()));
-      if (ex.type === 'quiz_listen') {
-        if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 250);
-      }
+    }
+    if (ex.type === 'quiz_en_to_vi' || ex.type === 'quiz_listen') {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 180);
     }
   };
 
@@ -134,6 +134,9 @@ const TestPage = () => {
 
     setFeedback(isCorrect ? 'correct' : 'incorrect');
     playFeedbackSound(isCorrect);
+    if (currentExercise.type === 'type_word' || currentExercise.type === 'quiz_vi_to_en') {
+      setTimeout(() => playAudio(currentExercise.vocab.word), 220);
+    }
     if (isCorrect) {
       setScore((prev) => prev + 1);
     } else {
@@ -152,7 +155,7 @@ const TestPage = () => {
       } else {
         setIsCompleted(true);
       }
-    }, isCorrect ? 950 : 2100);
+    }, currentExercise.type === 'type_word' || currentExercise.type === 'quiz_vi_to_en' ? (isCorrect ? 1350 : 2200) : (isCorrect ? 950 : 2100));
   };
 
   const checkQuizAnswer = (option) => {
