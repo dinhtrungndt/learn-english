@@ -2,12 +2,14 @@ import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 
-const MAIN_TABS = ['/', '/practice', '/stories', '/leaderboard', '/quests', '/profile'];
+const MAIN_TABS = ['/', '/practice', '/skills', '/stories', '/leaderboard', '/quests', '/profile'];
 
 const ROUTE_TITLES = {
   '/add-word': 'Thêm từ mới',
   '/test': 'Kiểm tra từ vựng',
   '/practice': 'Ôn tập',
+  '/skills': '4 Kỹ năng',
+  '/skills/practice': 'Luyện kỹ năng',
   '/stories': 'Đọc truyện',
   '/leaderboard': 'Bảng xếp hạng',
   '/quests': 'Nhiệm vụ',

@@ -26,6 +26,20 @@ export const NAV_TABS = [
     ),
   },
   {
+    id: 'skills',
+    path: '/skills',
+    label: '4 Kỹ năng',
+    mobileLabel: 'Kỹ năng',
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
     id: 'stories',
     path: '/stories',
     label: 'Đọc truyện',
@@ -151,7 +165,7 @@ const Footer = () => {
       aria-label="Thanh điều hướng di động"
       className="md:hidden shrink-0 w-full bg-white border-t-2 border-[#E5E5E5] safe-bottom z-20"
     >
-      <div className="flex items-center justify-around h-[64px] px-1">
+      <div className="flex items-center justify-between h-[64px] px-1 overflow-x-auto hide-scrollbar">
         {NAV_TABS.map((tab) => {
           const isActive =
             tab.path === '/'
@@ -164,7 +178,7 @@ const Footer = () => {
               type="button"
               onClick={() => navigate(tab.path)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex-1 h-[54px] flex flex-col items-center justify-center gap-1 rounded-xl transition-colors relative ${
+              className={`flex-1 min-w-[56px] h-[54px] flex flex-col items-center justify-center gap-1 rounded-xl transition-colors relative shrink-0 ${
                 isActive ? 'text-[#256600]' : 'text-[#595959]'
               }`}
             >

@@ -14,6 +14,8 @@ import AddWordPage from '../pages/vocabulary/AddWord';
 import TestPage from '../pages/test';
 import StoriesPage from '../pages/stories';
 import StoryReader from '../pages/stories/StoryReader';
+import SkillsPage from '../pages/skills';
+import SkillPracticePage from '../pages/skills/SkillPractice';
 
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
@@ -122,6 +124,26 @@ export const Routers = () => {
             <ProtectedRoute>
               <MainLayout>
                 <TestPage />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/skills"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <SkillsPage />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/skills/practice"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <SkillPracticePage />
               </MainLayout>
             </ProtectedRoute>
           }
