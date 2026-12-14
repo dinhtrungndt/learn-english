@@ -14,6 +14,55 @@ const normalizeSpeech = (text = '') =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const levenshtein = (a, b) => {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp = Array.from({ length: m + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+  return dp[m][n];
+};
+
+const scoreSpokenMatch = (targetRaw, alternatives) => {
+  const target = normalizeSpeech(targetRaw);
+  const targetCompact = target.replace(/\s+/g, '');
+  let bestScore = 0;
+
+  for (const altRaw of alternatives) {
+    const alt = normalizeSpeech(altRaw);
+    if (!alt) continue;
+    const altCompact = alt.replace(/\s+/g, '');
+
+    if (alt === target || altCompact === targetCompact) return 100;
+    if (alt.includes(target) || target.includes(alt)) {
+      bestScore = Math.max(bestScore, 92);
+      continue;
+    }
+
+    // Compare against each token and full phrase using Levenshtein similarity
+    const candidates = [altCompact, ...alt.split(' ')];
+    for (const cand of candidates) {
+      const maxLen = Math.max(targetCompact.length, cand.length);
+      if (maxLen === 0) continue;
+      const dist = levenshtein(targetCompact, cand);
+      const sim = Math.round(((maxLen - dist) / maxLen) * 100);
+      if (sim > bestScore) bestScore = sim;
+    }
+  }
+  return bestScore;
+};
+
 const SpeakerRow = ({ word }) => (
   <div className="flex items-center justify-center gap-3">
     <button
@@ -52,13 +101,17 @@ const SpeakingExercise = ({ vocab, feedback, onResult }) => {
 
   const [listening, setListening] = useState(false);
   const [heardText, setHeardText] = useState('');
+  const [matchScore, setMatchScore] = useState(null);
   const [micError, setMicError] = useState('');
   const recRef = useRef(null);
+  const settledRef = useRef(false);
 
   useEffect(() => {
     setHeardText('');
+    setMatchScore(null);
     setMicError('');
     setListening(false);
+    settledRef.current = false;
     return () => {
       if (recRef.current) {
         try {
@@ -75,17 +128,30 @@ const SpeakingExercise = ({ vocab, feedback, onResult }) => {
     stopAudio();
     setMicError('');
     setHeardText('');
+    setMatchScore(null);
+    settledRef.current = false;
 
     const rec = new SpeechRec();
     rec.lang = 'en-US';
-    rec.interimResults = false;
-    rec.maxAlternatives = 3;
+    rec.interimResults = true;
+    rec.maxAlternatives = 5;
     recRef.current = rec;
 
+    const collectedAlts = new Set();
+
     rec.onstart = () => setListening(true);
-    rec.onend = () => setListening(false);
+    rec.onend = () => {
+      setListening(false);
+      if (!settledRef.current && collectedAlts.size > 0) {
+        settledRef.current = true;
+        const score = scoreSpokenMatch(vocab.word, Array.from(collectedAlts));
+        setMatchScore(score);
+        onResult(score >= 75);
+      }
+    };
     rec.onerror = (e) => {
       setListening(false);
+      if (settledRef.current) return;
       if (e.error === 'not-allowed') {
         setMicError('Bạn chưa cấp quyền micro cho trình duyệt.');
       } else if (e.error === 'no-speech') {
@@ -96,17 +162,29 @@ const SpeakingExercise = ({ vocab, feedback, onResult }) => {
     };
 
     rec.onresult = (event) => {
-      const target = normalizeSpeech(vocab.word);
-      const alternatives = Array.from(event.results[0] || []).map((r) =>
-        normalizeSpeech(r.transcript)
-      );
-      const best = alternatives[0] || '';
-      setHeardText(best);
+      if (settledRef.current) return;
+      const result = event.results[event.results.length - 1];
+      const alts = Array.from(result || []).map((r) => normalizeSpeech(r.transcript)).filter(Boolean);
+      alts.forEach((a) => collectedAlts.add(a));
 
-      const matched = alternatives.some(
-        (alt) => alt === target || alt.includes(target) || target.includes(alt)
-      );
-      onResult(matched);
+      if (alts[0]) setHeardText(alts[0]);
+
+      const score = scoreSpokenMatch(vocab.word, Array.from(collectedAlts));
+      setMatchScore(score);
+
+      // Instant pass as soon as user speaks a clear match
+      if (score >= 75) {
+        settledRef.current = true;
+        try {
+          rec.stop();
+        } catch {
+          // ignore
+        }
+        onResult(true);
+      } else if (result.isFinal) {
+        settledRef.current = true;
+        onResult(false);
+      }
     };
 
     try {
@@ -143,11 +221,24 @@ const SpeakingExercise = ({ vocab, feedback, onResult }) => {
           className={`w-full mt-5 px-4 py-3 rounded-2xl border-2 text-[14px] font-extrabold ${
             feedback === 'correct'
               ? 'bg-[#EDFBD0] border-[#2E7D00] text-[#256600]'
-              : 'bg-[#FFF0F0] border-[#C62828] text-[#B71C1C]'
+              : feedback === 'incorrect'
+              ? 'bg-[#FFF0F0] border-[#C62828] text-[#B71C1C]'
+              : 'bg-[#E8F6FD] border-[#006BB3]/40 text-[#005E9E]'
           }`}
         >
-          Bạn đã nói: "{heardText}" —{' '}
-          {feedback === 'correct' ? 'Phát âm chuẩn!' : 'Chưa khớp, nghe lại rồi thử nhé!'}
+          {feedback ? (
+            <>
+              Bạn đã nói: "{heardText}"
+              {matchScore !== null && ` (${matchScore}%)`} —{' '}
+              {feedback === 'correct'
+                ? 'Phát âm chuẩn!'
+                : matchScore >= 55
+                ? 'Gần đúng rồi, nghe lại rồi đọc rõ hơn nhé!'
+                : 'Chưa khớp, nghe lại rồi thử nhé!'}
+            </>
+          ) : (
+            <>Đang nghe: "{heardText}"...</>
+          )}
         </div>
       )}
 
