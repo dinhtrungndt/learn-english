@@ -330,7 +330,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
         {drillMode === 'word' && (
           <div className="flex items-center gap-1">
             <span className="text-[12px] font-bold text-[#525252] mr-1">Chép:</span>
-            {[2, 3, 5].map((cnt) => (
+            {[1, 2, 3, 5].map((cnt) => (
               <button
                 key={cnt}
                 type="button"
