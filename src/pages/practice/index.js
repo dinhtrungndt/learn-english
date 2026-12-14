@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
+import CramDrill from './CramDrill';
 import { recordStudySession } from '../../services/authService';
 import {
   clearPracticeSession,
@@ -388,6 +389,11 @@ const PracticePage = () => {
       setAllVocabs(allData);
       allVocabsRef.current = allData;
 
+      // Dedicated 2-stage Copy & Recall drill for newly added / unlearned words
+      if (isRecentMode || isNewWordsMode) {
+        return;
+      }
+
       // Check for an unfinished saved session
       const saved = loadPracticeSession(sessionKey);
       if (saved && saved.currentIndex > 0 && saved.currentIndex < saved.exercises.length) {
@@ -666,6 +672,16 @@ const PracticePage = () => {
           </DuoButton>
         </div>
       </div>
+    );
+  }
+
+  if (isRecentMode || isNewWordsMode) {
+    return (
+      <CramDrill
+        vocabList={vocabList}
+        isRecentMode={isRecentMode}
+        titleLabel={isRecentMode ? 'Học dợt từ vừa thêm' : 'Học dợt từ mới'}
+      />
     );
   }
 
