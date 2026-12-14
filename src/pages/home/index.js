@@ -7,7 +7,11 @@ import {
   getCategories,
   saveCategoryOrder,
 } from '../../services/categoryService';
-import { getMistakeWordIds, loadPracticeSession } from '../../services/practiceStorage';
+import {
+  getMistakeWordIds,
+  getRecentWordIds,
+  loadPracticeSession,
+} from '../../services/practiceStorage';
 import { deleteVocabulary, getAllVocabularies, updateVocabulary } from '../../services/vocabService';
 import { playAudio } from '../../utils/speech';
 
@@ -427,6 +431,7 @@ const HomePage = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [showCategories, setShowCategories] = useState(false);
   const [mistakeCount, setMistakeCount] = useState(0);
+  const [recentCount, setRecentCount] = useState(0);
   const [resumeInfo, setResumeInfo] = useState(null);
 
   const showToast = (msg) => {
@@ -438,6 +443,7 @@ const HomePage = () => {
     fetchVocabs();
     getCategories().then(setCategories).catch(() => {});
     setMistakeCount(getMistakeWordIds().length);
+    setRecentCount(getRecentWordIds().length);
     const saved = loadPracticeSession('all');
     if (saved && saved.currentIndex > 0 && saved.currentIndex < saved.exercises.length) {
       setResumeInfo({
@@ -525,6 +531,9 @@ const HomePage = () => {
   const activeCatName =
     categories.find((c) => c.id === activeCategory)?.name || 'Thư mục';
   const catQuery = activeCategory !== 'all' ? `?category=${activeCategory}` : '';
+  const newWordsCount = (
+    activeCategory === 'all' ? vocabularies : filteredVocabs
+  ).filter((v) => (v.level ?? 0) <= 1).length;
 
   return (
     <div className="w-full max-w-[960px] mx-auto px-4 md:px-6 py-5 pb-8 flex flex-col gap-5">
@@ -539,7 +548,7 @@ const HomePage = () => {
 
       {/* Quick Actions */}
       <section aria-label="Hành động nhanh" className="flex flex-col gap-3">
-        {(resumeInfo || mistakeCount > 0) && (
+        {(resumeInfo || recentCount > 0 || newWordsCount > 0 || mistakeCount > 0) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {resumeInfo && (
               <button
@@ -557,6 +566,46 @@ const HomePage = () => {
                 </div>
                 <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#006BB3] text-white text-[13px] font-extrabold">
                   Học tiếp
+                </span>
+              </button>
+            )}
+            {recentCount > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate('/practice?mode=recent')}
+                className="w-full text-left bg-[#EDFBD0] border-2 border-[#2E7D00]/40 hover:border-[#2E7D00] rounded-[18px] px-4 py-3 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-[14px] font-black text-[#256600]">
+                    Học dợt từ vừa thêm
+                  </div>
+                  <div className="text-[13px] font-bold text-[#256600]/90 tabular-nums">
+                    {recentCount} từ mới thêm sẵn sàng học
+                  </div>
+                </div>
+                <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#2E7D00] text-white text-[13px] font-extrabold">
+                  Học dợt
+                </span>
+              </button>
+            )}
+            {newWordsCount > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(`/practice?mode=new${activeCategory !== 'all' ? `&category=${activeCategory}` : ''}`)
+                }
+                className="w-full text-left bg-[#F5EEFF] border-2 border-[#7E22CE]/35 hover:border-[#7E22CE] rounded-[18px] px-4 py-3 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-[14px] font-black text-[#6B21A8]">
+                    Từ mới chưa thuộc
+                  </div>
+                  <div className="text-[13px] font-bold text-[#6B21A8]/90 tabular-nums">
+                    {newWordsCount} từ cấp độ mới (Cấp 0–1)
+                  </div>
+                </div>
+                <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#7E22CE] text-white text-[13px] font-extrabold">
+                  Luyện ngay
                 </span>
               </button>
             )}

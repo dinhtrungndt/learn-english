@@ -91,3 +91,37 @@ export const getMistakeWordIds = () => {
   const map = getMistakeMap();
   return Object.keys(map);
 };
+
+/* ─── Recently Added Words (Học dợt ngay sau khi thêm) ─── */
+
+const RECENT_WORDS_KEY = 'le_recent_added_words_v1';
+
+export const getRecentWordIds = () => {
+  try {
+    const raw = localStorage.getItem(RECENT_WORDS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+
+export const recordRecentWord = (vocabId) => {
+  if (!vocabId) return;
+  const current = getRecentWordIds();
+  if (!current.includes(vocabId)) {
+    try {
+      localStorage.setItem(RECENT_WORDS_KEY, JSON.stringify([...current, vocabId]));
+    } catch {
+      // ignore
+    }
+  }
+};
+
+export const clearRecentWords = () => {
+  try {
+    localStorage.removeItem(RECENT_WORDS_KEY);
+  } catch {
+    // ignore
+  }
+};

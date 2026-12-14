@@ -4,7 +4,9 @@ import DuoButton from '../../components/ui/DuoButton';
 import { recordStudySession } from '../../services/authService';
 import {
   clearPracticeSession,
+  clearRecentWords,
   getMistakeWordIds,
+  getRecentWordIds,
   loadPracticeSession,
   recordMistakeWord,
   removeMistakeWord,
@@ -313,8 +315,11 @@ const PracticePage = () => {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const categoryId = params.get('category');
-  const isMistakesMode = params.get('mode') === 'mistakes';
-  const sessionKey = isMistakesMode ? 'mistakes' : categoryId || 'all';
+  const mode = params.get('mode');
+  const isMistakesMode = mode === 'mistakes';
+  const isRecentMode = mode === 'recent';
+  const isNewWordsMode = mode === 'new';
+  const sessionKey = mode || categoryId || 'all';
 
   const [vocabList, setVocabList] = useState([]);
   const [allVocabs, setAllVocabs] = useState([]);
@@ -340,7 +345,7 @@ const PracticePage = () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       stopAudio();
     };
-  }, [categoryId, isMistakesMode]);
+  }, [categoryId, mode]);
 
   const fetchData = async () => {
     try {
@@ -355,6 +360,18 @@ const PracticePage = () => {
         allData = await getAllVocabularies();
         const mistakeIdSet = new Set(getMistakeWordIds());
         reviewData = allData.filter((v) => mistakeIdSet.has(v.id));
+      } else if (isRecentMode) {
+        allData = await getAllVocabularies();
+        const recentIdSet = new Set(getRecentWordIds());
+        reviewData = allData.filter((v) => recentIdSet.has(v.id));
+      } else if (isNewWordsMode) {
+        allData = await getAllVocabularies();
+        reviewData = allData.filter((v) => (v.level ?? 0) <= 1);
+        if (categoryId) {
+          reviewData = reviewData.filter(
+            (v) => v.category_id?.toLowerCase() === categoryId.toLowerCase()
+          );
+        }
       } else {
         [reviewData, allData] = await Promise.all([
           getVocabulariesForReview(),
@@ -476,6 +493,9 @@ const PracticePage = () => {
 
   const finishSession = async (finalMistakes) => {
     clearPracticeSession(sessionKey);
+    if (isRecentMode) {
+      clearRecentWords();
+    }
     stopAudio();
     setIsCompleted(true);
 
@@ -488,7 +508,7 @@ const PracticePage = () => {
       }
     });
 
-    if (isFreePractice) return;
+    if (isFreePractice && !isRecentMode && !isNewWordsMode) return;
     try {
       setSyncing(true);
       await Promise.all(
@@ -573,7 +593,13 @@ const PracticePage = () => {
           </svg>
         </div>
         <h2 className="text-[22px] font-black text-[#3C3C3C] mb-2">
-          {isMistakesMode ? 'Tiếp tục ôn từ hay sai?' : 'Tiếp tục phiên học dở?'}
+          {isMistakesMode
+            ? 'Tiếp tục ôn từ hay sai?'
+            : isRecentMode
+            ? 'Tiếp tục học dợt từ vừa thêm?'
+            : isNewWordsMode
+            ? 'Tiếp tục học từ mới?'
+            : 'Tiếp tục phiên học dở?'}
         </h2>
         <p className="text-[15px] text-[#4A4A4A] font-semibold mb-5 leading-relaxed">
           Bạn đang làm đến câu{' '}
@@ -612,11 +638,21 @@ const PracticePage = () => {
           </svg>
         </div>
         <h2 className="text-[22px] font-black text-[#3C3C3C] mb-2">
-          {isMistakesMode ? 'Không còn từ nào hay sai!' : 'Chưa có từ nào cần ôn'}
+          {isMistakesMode
+            ? 'Không còn từ nào hay sai!'
+            : isRecentMode
+            ? 'Chưa có từ vừa thêm nào'
+            : isNewWordsMode
+            ? 'Bạn đã thuộc hết từ mới!'
+            : 'Chưa có từ nào cần ôn'}
         </h2>
         <p className="text-[15px] text-[#4A4A4A] font-semibold leading-relaxed mb-7">
           {isMistakesMode
             ? 'Tuyệt vời! Bạn đã nắm vững tất cả các từ từng trả lời sai.'
+            : isRecentMode
+            ? 'Hãy thêm từ mới trước để học dợt ngay lập tức nhé.'
+            : isNewWordsMode
+            ? 'Tất cả từ vựng của bạn đều đã lên cấp! Hãy thêm từ mới hoặc ôn tập hàng ngày.'
             : categoryId
             ? 'Thư mục này chưa có từ vựng đến hạn ôn tập.'
             : 'Bạn đã ôn hết từ vựng hôm nay rồi! Hãy thêm từ mới để tiếp tục nhé.'}
@@ -711,6 +747,10 @@ const PracticePage = () => {
           <span>
             {isMistakesMode
               ? 'Ôn lại từ hay sai'
+              : isRecentMode
+              ? 'Học dợt từ vừa thêm'
+              : isNewWordsMode
+              ? 'Học từ mới chưa thuộc'
               : isFreePractice
               ? 'Luyện tập thêm'
               : 'Ôn tập hàng ngày'}

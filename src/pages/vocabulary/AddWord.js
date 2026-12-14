@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { createCategory, getCategories } from '../../services/categoryService';
+import { getRecentWordIds, recordRecentWord } from '../../services/practiceStorage';
 import { addVocabulary } from '../../services/vocabService';
 
 const Spinner = ({ className = 'border-[#8E3CC0]' }) => (
@@ -11,6 +13,7 @@ const Spinner = ({ className = 'border-[#8E3CC0]' }) => (
 );
 
 const AddWordPage = () => {
+  const navigate = useNavigate();
   const [word, setWord] = useState('');
   const [meaning, setMeaning] = useState('');
   const [example, setExample] = useState('');
@@ -22,11 +25,12 @@ const AddWordPage = () => {
   const [isAutoFilling, setIsAutoFilling] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
-  const [addedCount, setAddedCount] = useState(0);
+  const [recentCount, setRecentCount] = useState(0);
   const timerRef = useRef(null);
 
   useEffect(() => {
     getCategories().then(setCategories).catch(() => {});
+    setRecentCount(getRecentWordIds().length);
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
@@ -91,14 +95,19 @@ const AddWordPage = () => {
     setLoading(true);
     setError('');
     try {
-      await addVocabulary({
+      const created = await addVocabulary({
         word: word.trim(),
         meaning: meaning.trim(),
         example: example.trim(),
         category_id: categoryId || null,
       });
+      if (created?.id) {
+        recordRecentWord(created.id);
+        setRecentCount(getRecentWordIds().length);
+      } else {
+        setRecentCount((c) => c + 1);
+      }
       setSuccess(true);
-      setAddedCount((c) => c + 1);
       setWord('');
       setMeaning('');
       setExample('');
@@ -135,10 +144,14 @@ const AddWordPage = () => {
               Thêm câu ví dụ thực tế giúp bạn nhớ ngữ cảnh lâu hơn.
             </p>
           </div>
-          {addedCount > 0 && (
-            <span className="shrink-0 text-[12px] font-extrabold text-[#256600] bg-[#EDFBD0] px-2.5 py-1 rounded-full tabular-nums">
-              +{addedCount} hôm nay
-            </span>
+          {recentCount > 0 && (
+            <button
+              type="button"
+              onClick={() => navigate('/practice?mode=recent')}
+              className="duo-press shrink-0 text-[12px] font-extrabold text-white bg-[#006BB3] hover:bg-[#005794] px-3 py-1.5 rounded-full tabular-nums"
+            >
+              Học dợt {recentCount} từ vừa thêm
+            </button>
           )}
         </div>
 
@@ -319,6 +332,16 @@ const AddWordPage = () => {
               'Lưu từ vựng'
             )}
           </DuoButton>
+
+          {recentCount > 0 && (
+            <DuoButton
+              type="button"
+              variant="blue"
+              onClick={() => navigate('/practice?mode=recent')}
+            >
+              Học dợt ngay {recentCount} từ vừa thêm
+            </DuoButton>
+          )}
         </form>
       </div>
     </div>
