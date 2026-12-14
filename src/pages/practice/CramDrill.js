@@ -109,7 +109,41 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
       if (timerRef.current) clearTimeout(timerRef.current);
       stopAudio();
     };
-  }, [vocabList, drillMode, repeatCount]);
+  }, [vocabList, drillMode]);
+
+  const handleRepeatChange = (newRepeat) => {
+    setRepeatCount(newRepeat);
+    if (drillMode !== 'word' || isDone || !queue[index]) return;
+
+    const activeVocabId = queue[index].vocab.id;
+    const activeVocabIdx = vocabList.findIndex((v) => v.id === activeVocabId);
+    if (activeVocabIdx < 0) return;
+
+    // Preserve completed steps before current word, and rebuild from current word onward
+    const prefix = [];
+    for (let i = 0; i < index; i++) {
+      if (queue[i].vocab.id !== activeVocabId) {
+        prefix.push(queue[i]);
+      } else {
+        break;
+      }
+    }
+
+    const tail = [];
+    for (let w = activeVocabIdx; w < vocabList.length; w++) {
+      const v = vocabList[w];
+      for (let r = 1; r <= newRepeat; r++) {
+        tail.push({ stage: 'copy', copyStep: r, totalCopies: newRepeat, vocab: v });
+      }
+      tail.push({ stage: 'recall', vocab: v });
+    }
+
+    const updatedQueue = [...prefix, ...tail];
+    setQueue(updatedQueue);
+    setIndex(prefix.length);
+    setTyped('');
+    setStatus('idle');
+  };
 
   const currentItem = queue[index];
 
@@ -334,7 +368,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
               <button
                 key={cnt}
                 type="button"
-                onClick={() => setRepeatCount(cnt)}
+                onClick={() => handleRepeatChange(cnt)}
                 className={`px-2.5 py-1 rounded-lg text-[12px] font-extrabold tabular-nums transition-colors ${
                   repeatCount === cnt
                     ? 'bg-[#E8F6FD] text-[#005E9E] border border-[#006BB3]/40'
