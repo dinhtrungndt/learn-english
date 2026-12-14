@@ -23,7 +23,7 @@ const SpeakerRow = ({ word }) => (
       type="button"
       aria-label={`Nghe phát âm từ ${word}`}
       onClick={() => playAudio(word, 'normal')}
-      className="duo-press w-13 h-13 w-[52px] h-[52px] rounded-full bg-[#006BB3] text-white shadow-[0_4px_12px_rgba(0,107,179,0.26)] hover:bg-[#005794] flex items-center justify-center"
+      className="duo-press w-[52px] h-[52px] rounded-full bg-[#006BB3] text-white shadow-[0_4px_12px_rgba(0,107,179,0.26)] hover:bg-[#005794] flex items-center justify-center"
     >
       <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -41,15 +41,20 @@ const SpeakerRow = ({ word }) => (
 );
 
 /**
- * 2-Stage First-Pass Drill ("Học dợt chép từ & ghi nhớ"):
- * Stage 1 ('copy'): Shows Word + IPA + Meaning + Example + Audio -> User copies/types the word to build muscle memory.
- * Stage 2 ('recall'): Hides English word, shows Meaning + Example -> User recalls & types from memory.
- *   - If WRONG: stays locked on screen showing the exact word + audio until user either re-types correctly OR clicks "Đã thuộc, từ tiếp theo".
+ * First-Pass Cram Drill ("Học dợt chép từ & ghi nhớ"):
+ * - Mode 'word' (Default): Master ONE word at a time!
+ *     1) Copy N times (2x / 3x / 5x) while seeing Word + IPA + Meaning + Audio.
+ *     2) Immediately Recall & type from memory (word hidden).
+ *     3) If wrong -> locks screen showing exact word + audio until user re-types or confirms "Đã thuộc".
+ * - Mode 'round': Copy all words first, then recall all words.
  */
 const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
   const navigate = useNavigate();
 
-  // Build 2-stage queue: Stage 1 (copy) for all words, then Stage 2 (recall) for all words
+  const [drillMode, setDrillMode] = useState('word'); // 'word' | 'round'
+  const [repeatCount, setRepeatCount] = useState(3); // 2 | 3 | 5
+
+  // Shared queue of steps: { stage: 'copy' | 'recall', copyStep?: number, vocab }
   const [queue, setQueue] = useState([]);
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState('');
@@ -62,12 +67,31 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
   const inputRef = useRef(null);
   const timerRef = useRef(null);
 
-  useEffect(() => {
-    const stage1 = vocabList.map((vocab) => ({ stage: 'copy', vocab }));
+  const buildQueue = (mode, repeats) => {
+    if (mode === 'word') {
+      const steps = [];
+      vocabList.forEach((vocab) => {
+        for (let r = 1; r <= repeats; r++) {
+          steps.push({ stage: 'copy', copyStep: r, totalCopies: repeats, vocab });
+        }
+        steps.push({ stage: 'recall', vocab });
+      });
+      return steps;
+    }
+    const stage1 = vocabList.map((vocab) => ({
+      stage: 'copy',
+      copyStep: 1,
+      totalCopies: 1,
+      vocab,
+    }));
     const stage2 = [...vocabList]
       .sort(() => 0.5 - Math.random())
       .map((vocab) => ({ stage: 'recall', vocab }));
-    const fullQueue = [...stage1, ...stage2];
+    return [...stage1, ...stage2];
+  };
+
+  useEffect(() => {
+    const fullQueue = buildQueue(drillMode, repeatCount);
     setQueue(fullQueue);
     setIndex(0);
     setTyped('');
@@ -77,6 +101,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
     setIsDone(false);
 
     if (fullQueue[0]) {
+      if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => playAudio(fullQueue[0].vocab.word), 200);
     }
 
@@ -84,22 +109,27 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
       if (timerRef.current) clearTimeout(timerRef.current);
       stopAudio();
     };
-  }, [vocabList]);
+  }, [vocabList, drillMode, repeatCount]);
 
   const currentItem = queue[index];
 
-  const moveToNext = (updatedQueue = queue, updatedMastered = masteredIds, updatedMistakes = mistakeIds) => {
+  const moveToNext = (
+    updatedQueue = queue,
+    updatedMastered = masteredIds,
+    updatedMistakes = mistakeIds,
+    jumpIndex = index + 1
+  ) => {
     if (timerRef.current) clearTimeout(timerRef.current);
     stopAudio();
 
-    const nextIdx = index + 1;
-    if (nextIdx < updatedQueue.length) {
-      setIndex(nextIdx);
+    if (jumpIndex < updatedQueue.length) {
+      setIndex(jumpIndex);
       setTyped('');
       setStatus('idle');
 
-      const nextItem = updatedQueue[nextIdx];
-      if (nextItem.stage === 'copy') {
+      const nextItem = updatedQueue[jumpIndex];
+      // Play audio on first copy step of a word (or copy stage in round mode)
+      if (nextItem.stage === 'copy' && nextItem.copyStep === 1) {
         timerRef.current = setTimeout(() => playAudio(nextItem.vocab.word), 180);
       }
       setTimeout(() => inputRef.current?.focus(), 60);
@@ -148,7 +178,14 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
 
     if (isExact) {
       playFeedbackSound(true);
-      playAudio(currentItem.vocab.word);
+      // Only re-pronounce on recall or final copy so repeated copies feel snappy
+      if (
+        currentItem.stage === 'recall' ||
+        currentItem.copyStep === currentItem.totalCopies ||
+        status === 'wrong_locked'
+      ) {
+        playAudio(currentItem.vocab.word);
+      }
 
       const nextMastered = new Set(masteredIds);
       if (currentItem.stage === 'recall') {
@@ -159,8 +196,8 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
       setStatus('correct');
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
-        moveToNext(queue, nextMastered, mistakeIds);
-      }, 950);
+        moveToNext(queue, nextMastered, mistakeIds, index + 1);
+      }, currentItem.stage === 'copy' && status !== 'wrong_locked' ? 450 : 900);
     } else {
       // WRONG -> Lock screen! Show correct word, play audio, DO NOT auto-advance!
       playFeedbackSound(false);
@@ -171,13 +208,16 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
       setMistakeIds(nextMistakes);
       recordMistakeWord(currentItem.vocab.id);
 
-      // Re-queue this word in recall stage if not already re-queued at the end
-      const lastItem = queue[queue.length - 1];
-      if (
-        currentItem.stage === 'recall' &&
-        (!lastItem || lastItem.vocab.id !== currentItem.vocab.id || lastItem.stage !== 'recall')
-      ) {
-        setQueue((prev) => [...prev, { stage: 'recall', vocab: currentItem.vocab }]);
+      // In 'round' mode, push failed recall to end; in 'word' mode, user stays on this word until mastered
+      if (drillMode === 'round' && currentItem.stage === 'recall') {
+        const lastItem = queue[queue.length - 1];
+        if (
+          !lastItem ||
+          lastItem.vocab.id !== currentItem.vocab.id ||
+          lastItem.stage !== 'recall'
+        ) {
+          setQueue((prev) => [...prev, { stage: 'recall', vocab: currentItem.vocab }]);
+        }
       }
 
       setStatus('wrong_locked');
@@ -186,12 +226,26 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
     }
   };
 
-  const handleManualConfirmMastered = () => {
+  // Skip remaining copy steps for current word and jump directly to next word (or recall)
+  const handleSkipCurrentWord = () => {
     if (!currentItem) return;
+    const currentWordId = currentItem.vocab.id;
     const nextMastered = new Set(masteredIds);
-    nextMastered.add(currentItem.vocab.id);
+    nextMastered.add(currentWordId);
     setMasteredIds(nextMastered);
-    moveToNext(queue, nextMastered, mistakeIds);
+
+    if (drillMode === 'word') {
+      let nextWordIdx = index + 1;
+      while (
+        nextWordIdx < queue.length &&
+        queue[nextWordIdx].vocab.id === currentWordId
+      ) {
+        nextWordIdx++;
+      }
+      moveToNext(queue, nextMastered, mistakeIds, nextWordIdx);
+    } else {
+      moveToNext(queue, nextMastered, mistakeIds, index + 1);
+    }
   };
 
   if (isDone) {
@@ -215,7 +269,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
         ) : (
           <>
             <p className="text-[15px] text-[#4A4A4A] font-semibold leading-relaxed mb-7">
-              Bạn đã hoàn thành cả 2 vòng (Chép từ ghi nhớ & Tự nhớ lại). Bây giờ bạn có thể ôn tập hoặc kiểm tra ngay!
+              Bạn đã hoàn thành luyện chép và tự nhớ lại từng từ. Bây giờ bạn có thể vào Ôn tập hoặc Kiểm tra!
             </p>
             <div className="flex flex-col gap-2.5 w-full max-w-[300px]">
               <DuoButton variant="primary" onClick={() => navigate('/practice')}>
@@ -236,16 +290,68 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
 
   if (!currentItem) return null;
 
-  const { stage, vocab } = currentItem;
+  const { stage, copyStep, totalCopies, vocab } = currentItem;
   const isCopyStage = stage === 'copy';
   const pct = queue.length > 0 ? Math.round((index / queue.length) * 100) : 0;
 
+  // Word index out of total words for 'word' mode
+  const wordOrder =
+    vocabList.findIndex((v) => v.id === vocab.id) + 1;
+
   return (
     <div className="w-full max-w-[600px] mx-auto px-4 md:px-6 py-5 pb-10">
+      {/* Mode & Repeat Controls */}
+      <div className="bg-white border-2 border-[#E5E5E5] rounded-2xl p-3 mb-4 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setDrillMode('word')}
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-extrabold transition-colors ${
+              drillMode === 'word'
+                ? 'bg-[#2E7D00] text-white'
+                : 'bg-[#F5F5F5] text-[#4A4A4A] hover:bg-[#EAEAEA]'
+            }`}
+          >
+            Từng từ một
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrillMode('round')}
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-extrabold transition-colors ${
+              drillMode === 'round'
+                ? 'bg-[#2E7D00] text-white'
+                : 'bg-[#F5F5F5] text-[#4A4A4A] hover:bg-[#EAEAEA]'
+            }`}
+          >
+            Cả vòng
+          </button>
+        </div>
+
+        {drillMode === 'word' && (
+          <div className="flex items-center gap-1">
+            <span className="text-[12px] font-bold text-[#525252] mr-1">Chép:</span>
+            {[2, 3, 5].map((cnt) => (
+              <button
+                key={cnt}
+                type="button"
+                onClick={() => setRepeatCount(cnt)}
+                className={`px-2.5 py-1 rounded-lg text-[12px] font-extrabold tabular-nums transition-colors ${
+                  repeatCount === cnt
+                    ? 'bg-[#E8F6FD] text-[#005E9E] border border-[#006BB3]/40'
+                    : 'text-[#525252] hover:bg-[#F5F5F5]'
+                }`}
+              >
+                {cnt}×
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Progress Header */}
-      <div className="mb-5">
+      <div className="mb-4">
         <div className="flex items-center justify-between gap-2 text-[13px] font-extrabold text-[#525252] mb-2">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span>{titleLabel}</span>
             <span
               className={`text-[12px] font-extrabold px-2.5 py-0.5 rounded-full ${
@@ -254,16 +360,20 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
                   : 'bg-[#F5EEFF] text-[#6B21A8]'
               }`}
             >
-              {isCopyStage ? 'Vòng 1: Chép từ' : 'Vòng 2: Nhớ & gõ lại'}
+              {isCopyStage
+                ? drillMode === 'word'
+                  ? `Chép lần ${copyStep}/${totalCopies}`
+                  : 'Vòng 1: Chép từ'
+                : 'Tự nhớ & gõ lại'}
             </span>
           </div>
-          <span className="tabular-nums">
-            {index + 1} / {queue.length}
+          <span className="tabular-nums shrink-0">
+            Từ {wordOrder} / {vocabList.length}
           </span>
         </div>
-        <div className="h-3.5 bg-[#E5E5E5] rounded-full overflow-hidden">
+        <div className="h-3 bg-[#E5E5E5] rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#2E7D00] rounded-full transition-all duration-400"
+            className="h-full bg-[#2E7D00] rounded-full transition-all duration-300"
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -279,7 +389,35 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
             : 'border-[#E5E5E5]'
         }`}
       >
-        {/* Stage 1 (Copy) OR Wrong Locked: Reveal full word + IPA + audio */}
+        {/* Copy step dots when repeating a single word */}
+        {drillMode === 'word' && (
+          <div className="flex items-center gap-1.5 mb-4" aria-label="Tiến độ lặp từ hiện tại">
+            {Array.from({ length: repeatCount }).map((_, idx) => {
+              const stepNum = idx + 1;
+              const done = !isCopyStage || stepNum < copyStep;
+              const active = isCopyStage && stepNum === copyStep;
+              return (
+                <span
+                  key={stepNum}
+                  className={`h-2 rounded-full transition-all ${
+                    done
+                      ? 'w-6 bg-[#2E7D00]'
+                      : active
+                      ? 'w-8 bg-[#006BB3]'
+                      : 'w-4 bg-[#E5E5E5]'
+                  }`}
+                />
+              );
+            })}
+            <span
+              className={`h-2 rounded-full transition-all ${
+                !isCopyStage ? 'w-8 bg-[#7E22CE]' : 'w-4 bg-[#E5E5E5]'
+              }`}
+            />
+          </div>
+        )}
+
+        {/* Stage Copy OR Wrong Locked: Reveal full word + IPA + audio */}
         {(isCopyStage || status === 'wrong_locked') ? (
           <div className="w-full text-center flex flex-col items-center mb-5">
             {status === 'wrong_locked' && (
@@ -292,7 +430,9 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
             )}
 
             <span className="text-[12px] font-extrabold uppercase tracking-wider text-[#005E9E] bg-[#E8F6FD] px-3 py-1 rounded-full mb-3">
-              {status === 'wrong_locked' ? 'Đáp án đúng' : 'Học từ mới & chép lại'}
+              {status === 'wrong_locked'
+                ? 'Đáp án đúng'
+                : `Chép từ (${copyStep}/${totalCopies})`}
             </span>
 
             <h2 className="text-[34px] md:text-[40px] font-black text-[#3C3C3C] leading-tight">
@@ -316,10 +456,10 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
             </div>
           </div>
         ) : (
-          /* Stage 2 (Recall): Hide English word, show Vietnamese meaning */
+          /* Recall step: Hide English word, test memory */
           <div className="w-full text-center flex flex-col items-center mb-5">
             <span className="text-[12px] font-extrabold uppercase tracking-wider text-[#6B21A8] bg-[#F5EEFF] px-3 py-1 rounded-full mb-3">
-              Tự nhớ lại từ tiếng Anh
+              Kiểm tra nhớ từ (không nhìn)
             </span>
             <div className="w-full bg-[#F7F7F7] border-2 border-[#E5E5E5] rounded-[18px] p-5">
               <div className="text-[24px] md:text-[26px] font-black text-[#3C3C3C]">
@@ -337,9 +477,9 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
         {status === 'correct' && (
           <div
             role="status"
-            className="w-full mb-4 px-4 py-3 rounded-2xl bg-[#EDFBD0] border-2 border-[#2E7D00] text-[#256600] text-[15px] font-black text-center animate-fade-in-down"
+            className="w-full mb-4 px-4 py-2.5 rounded-2xl bg-[#EDFBD0] border-2 border-[#2E7D00] text-[#256600] text-[15px] font-black text-center animate-fade-in-down"
           >
-            Chính xác!
+            {isCopyStage ? 'Tốt! Tiếp tục...' : 'Đã thuộc từ này!'}
           </div>
         )}
 
@@ -358,7 +498,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
               status === 'wrong_locked'
                 ? `Chép lại từ "${vocab.word}"...`
                 : isCopyStage
-                ? `Gõ lại từ "${vocab.word}" để nhớ...`
+                ? `Gõ lại từ "${vocab.word}" (${copyStep}/${totalCopies})...`
                 : 'Nhập từ tiếng Anh...'
             }
             className={`w-full h-[58px] rounded-[14px] border-2 px-4 text-[20px] font-extrabold text-center outline-none transition-colors ${
@@ -381,9 +521,9 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
                   type="button"
                   variant="primary"
                   className="flex-1"
-                  onClick={handleManualConfirmMastered}
+                  onClick={handleSkipCurrentWord}
                 >
-                  Đã thuộc, chuyển tiếp
+                  Đã thuộc, sang từ tiếp
                 </DuoButton>
               )}
             </div>
@@ -392,10 +532,10 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
           {isCopyStage && status === 'idle' && (
             <button
               type="button"
-              onClick={handleManualConfirmMastered}
+              onClick={handleSkipCurrentWord}
               className="text-[13px] font-bold text-[#525252] hover:text-[#256600] py-1 transition-colors"
             >
-              Tôi đã thuộc từ này rồi, bỏ qua chép →
+              Tôi đã thuộc từ này rồi, sang từ tiếp →
             </button>
           )}
         </form>
