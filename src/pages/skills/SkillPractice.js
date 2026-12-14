@@ -14,6 +14,34 @@ const normalizeSpeech = (text = '') =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/**
+ * Normalize English words into an approximate phonetic skeleton so
+ * homophones / ASR spelling quirks ("culcher" vs "culture", "fone" vs "phone")
+ * are evaluated by sound rather than raw spelling.
+ */
+const toPhoneticKey = (word = '') => {
+  let w = normalizeSpeech(word).replace(/[^a-z]/g, '');
+  if (!w) return '';
+  w = w
+    .replace(/^kn/, 'n')
+    .replace(/^wr/, 'r')
+    .replace(/^ps/, 's')
+    .replace(/^wh/, 'w')
+    .replace(/tion|sion/g, 'shun')
+    .replace(/ture/g, 'cher')
+    .replace(/ph/g, 'f')
+    .replace(/ck/g, 'k')
+    .replace(/qu/g, 'kw')
+    .replace(/c([eiy])/g, 's$1')
+    .replace(/c/g, 'k')
+    .replace(/x/g, 'ks')
+    .replace(/dg([eiy])/g, 'j$1')
+    .replace(/gh/g, '')
+    .replace(/(.)\1+/g, '$1')
+    .replace(/e$/, '');
+  return w;
+};
+
 const levenshtein = (a, b) => {
   const m = a.length;
   const n = b.length;
@@ -37,6 +65,7 @@ const levenshtein = (a, b) => {
 const scoreSpokenMatch = (targetRaw, alternatives) => {
   const target = normalizeSpeech(targetRaw);
   const targetCompact = target.replace(/\s+/g, '');
+  const targetPhonetic = toPhoneticKey(target);
   let bestScore = 0;
 
   for (const altRaw of alternatives) {
@@ -46,18 +75,32 @@ const scoreSpokenMatch = (targetRaw, alternatives) => {
 
     if (alt === target || altCompact === targetCompact) return 100;
     if (alt.includes(target) || target.includes(alt)) {
-      bestScore = Math.max(bestScore, 92);
+      bestScore = Math.max(bestScore, 94);
       continue;
     }
 
-    // Compare against each token and full phrase using Levenshtein similarity
     const candidates = [altCompact, ...alt.split(' ')];
     for (const cand of candidates) {
+      // Exact phonetic/homophone match (same IPA sound, e.g. write/right, culture/culcher)
+      const candPhonetic = toPhoneticKey(cand);
+      if (targetPhonetic && candPhonetic && targetPhonetic === candPhonetic) {
+        bestScore = Math.max(bestScore, 92);
+        continue;
+      }
+
+      // Raw spelling similarity
       const maxLen = Math.max(targetCompact.length, cand.length);
-      if (maxLen === 0) continue;
-      const dist = levenshtein(targetCompact, cand);
-      const sim = Math.round(((maxLen - dist) / maxLen) * 100);
-      if (sim > bestScore) bestScore = sim;
+      if (maxLen > 0) {
+        const dist = levenshtein(targetCompact, cand);
+        bestScore = Math.max(bestScore, Math.round(((maxLen - dist) / maxLen) * 100));
+      }
+
+      // Phonetic skeleton similarity
+      const pMax = Math.max(targetPhonetic.length, candPhonetic.length);
+      if (pMax > 0) {
+        const pDist = levenshtein(targetPhonetic, candPhonetic);
+        bestScore = Math.max(bestScore, Math.round(((pMax - pDist) / pMax) * 100));
+      }
     }
   }
   return bestScore;
@@ -103,6 +146,7 @@ const SpeakingExercise = ({ vocab, feedback, onResult }) => {
   const [heardText, setHeardText] = useState('');
   const [matchScore, setMatchScore] = useState(null);
   const [micError, setMicError] = useState('');
+  const [ipa, setIpa] = useState(vocab.phonetic || '');
   const recRef = useRef(null);
   const settledRef = useRef(false);
 
@@ -112,7 +156,29 @@ const SpeakingExercise = ({ vocab, feedback, onResult }) => {
     setMicError('');
     setListening(false);
     settledRef.current = false;
+    setIpa(vocab.phonetic || '');
+
+    let cancelled = false;
+    if (!vocab.phonetic && vocab.word) {
+      fetch(
+        `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(
+          vocab.word.trim().toLowerCase()
+        )}`
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (cancelled || !Array.isArray(data) || !data[0]) return;
+          const found =
+            data[0].phonetic ||
+            (data[0].phonetics || []).find((p) => p.text)?.text ||
+            '';
+          if (found) setIpa(found);
+        })
+        .catch(() => {});
+    }
+
     return () => {
+      cancelled = true;
       if (recRef.current) {
         try {
           recRef.current.abort();
@@ -121,7 +187,7 @@ const SpeakingExercise = ({ vocab, feedback, onResult }) => {
         }
       }
     };
-  }, [vocab.id]);
+  }, [vocab.id, vocab.phonetic, vocab.word]);
 
   const startListening = () => {
     if (!SpeechRec || listening || feedback) return;
@@ -188,7 +254,15 @@ const SpeakingExercise = ({ vocab, feedback, onResult }) => {
     };
 
     try {
-      rec.start();
+      // Short delay so speaker output stops cleanly before mic opens
+      setTimeout(() => {
+        try {
+          rec.start();
+        } catch {
+          setListening(false);
+          setMicError('Không thể bật micro lúc này.');
+        }
+      }, 150);
     } catch {
       setListening(false);
       setMicError('Không thể bật micro lúc này.');
@@ -204,7 +278,12 @@ const SpeakingExercise = ({ vocab, feedback, onResult }) => {
       <h2 className="text-[32px] md:text-[38px] font-black text-[#3C3C3C] leading-tight">
         {vocab.word}
       </h2>
-      <p className="text-[16px] font-bold text-[#256600] mt-1 mb-4">
+      {ipa && (
+        <span className="inline-block text-[14px] font-bold text-[#005E9E] bg-[#E8F6FD] px-3 py-0.5 rounded-lg mt-1.5">
+          {ipa}
+        </span>
+      )}
+      <p className="text-[16px] font-bold text-[#256600] mt-1.5 mb-4">
         {vocab.meaning}
       </p>
 
