@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { recordStudySession } from '../../services/authService';
 import { recordMistakeWord } from '../../services/practiceStorage';
-import { getAllVocabularies } from '../../services/vocabService';
+import { getAllVocabularies, matchCategory } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 import { SKILLS } from './index';
 
@@ -412,9 +412,7 @@ const SkillPracticePage = () => {
       allVocabsRef.current = all;
 
       const filtered = categoryId
-        ? all.filter(
-            (v) => v.category_id?.toLowerCase() === categoryId.toLowerCase()
-          )
+        ? all.filter((v) => matchCategory(v, categoryId))
         : all;
 
       if (filtered.length > 0) {
@@ -452,7 +450,8 @@ const SkillPracticePage = () => {
   };
 
   const startSession = (sourceList, all = allVocabsRef.current) => {
-    const shuffled = [...sourceList].sort(() => 0.5 - Math.random()).slice(0, 15);
+    // Unlimited: practice ALL words in the selected category (not capped at 15)
+    const shuffled = [...sourceList].sort(() => 0.5 - Math.random());
     setQueue(shuffled);
     setCurrentIndex(0);
     setScore(0);
@@ -557,9 +556,7 @@ const SkillPracticePage = () => {
             variant="primary"
             onClick={() => {
               const filtered = categoryId
-                ? allVocabs.filter(
-                    (v) => v.category_id?.toLowerCase() === categoryId.toLowerCase()
-                  )
+                ? allVocabs.filter((v) => matchCategory(v, categoryId))
                 : allVocabs;
               startSession(filtered, allVocabs);
             }}

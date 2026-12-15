@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
+import { getCategories } from '../../services/categoryService';
 import { recordMistakeWord } from '../../services/practiceStorage';
-import { getAllVocabularies } from '../../services/vocabService';
+import { getAllVocabularies, matchCategory } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 
 const SpeakerRow = ({ word }) => (
@@ -37,9 +38,11 @@ const SpeakerRow = ({ word }) => (
 const TestPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const categoryId = new URLSearchParams(location.search).get('category');
+  const urlCategory = new URLSearchParams(location.search).get('category');
 
   const [allVocabs, setAllVocabs] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [activeCategory, setActiveCategory] = useState(urlCategory || null); // null = show category picker
   const [exercises, setExercises] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [score, setScore] = useState(0);
@@ -61,21 +64,30 @@ const TestPage = () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       stopAudio();
     };
-  }, [categoryId]);
+  }, [urlCategory]);
 
   const fetchData = async () => {
     try {
       setLoading(true);
-      let data = await getAllVocabularies();
-      if (categoryId) {
-        data = data.filter(
-          (v) => v.category_id?.toLowerCase() === categoryId.toLowerCase()
-        );
-      }
-      setAllVocabs(data);
-      allVocabsRef.current = data;
-      if (data.length >= 4) {
-        startTest(data);
+      const [allData, cats] = await Promise.all([
+        getAllVocabularies(),
+        getCategories().catch(() => []),
+      ]);
+      setAllVocabs(allData);
+      allVocabsRef.current = allData;
+      setCategories(cats || []);
+
+      if (urlCategory) {
+        setActiveCategory(urlCategory);
+        const filtered = allData.filter((v) => matchCategory(v, urlCategory));
+        if (filtered.length > 0) {
+          startTest(filtered, allData);
+        } else {
+          setExercises([]);
+        }
+      } else {
+        setActiveCategory(null);
+        setExercises([]);
       }
     } catch (err) {
       console.error(err);
@@ -83,6 +95,17 @@ const TestPage = () => {
       setLoading(false);
     }
   };
+
+  const countByCategory = useMemo(() => {
+    const map = new Map();
+    allVocabs.forEach((v) => {
+      if (v.category_id !== null && v.category_id !== undefined) {
+        const key = String(v.category_id).toLowerCase();
+        map.set(key, (map.get(key) || 0) + 1);
+      }
+    });
+    return map;
+  }, [allVocabs]);
 
   const setupExercise = (index, exs, all = allVocabsRef.current) => {
     const ex = exs[index];
@@ -109,23 +132,39 @@ const TestPage = () => {
     }
   };
 
-  const startTest = (data) => {
+  const startTest = (targetData, allPool = allVocabsRef.current) => {
     setScore(0);
     setMistakesList([]);
     setIsCompleted(false);
     setCurrentIndex(0);
 
-    const testVocabs = [...data].sort(() => 0.5 - Math.random()).slice(0, 15);
-    const types = ['quiz_en_to_vi', 'quiz_vi_to_en', 'quiz_listen', 'type_word'];
-    const newExercises = testVocabs
-      .map((vocab) => ({
-        type: types[Math.floor(Math.random() * types.length)],
-        vocab,
-      }))
-      .sort(() => Math.random() - 0.5);
+    // Unlimited: test ALL words in the selected category (not capped at 15)
+    const testVocabs = [...targetData].sort(() => 0.5 - Math.random());
+    const canQuiz = allPool.length >= 4;
+    const types = canQuiz
+      ? ['quiz_en_to_vi', 'quiz_vi_to_en', 'quiz_listen', 'type_word']
+      : ['type_word'];
+
+    const newExercises = testVocabs.map((vocab) => ({
+      type: types[Math.floor(Math.random() * types.length)],
+      vocab,
+    }));
 
     setExercises(newExercises);
-    setupExercise(0, newExercises, data);
+    setupExercise(0, newExercises, allPool);
+  };
+
+  const handleSelectCategory = (catId) => {
+    setActiveCategory(catId);
+    const targetData =
+      catId === 'all'
+        ? allVocabs
+        : allVocabs.filter((v) => matchCategory(v, catId));
+    if (targetData.length > 0) {
+      startTest(targetData, allVocabs);
+    } else {
+      setExercises([]);
+    }
   };
 
   const submitAnswer = (isCorrect) => {
@@ -137,6 +176,7 @@ const TestPage = () => {
     if (currentExercise.type === 'type_word' || currentExercise.type === 'quiz_vi_to_en') {
       setTimeout(() => playAudio(currentExercise.vocab.word), 220);
     }
+
     if (isCorrect) {
       setScore((prev) => prev + 1);
     } else {
@@ -181,7 +221,95 @@ const TestPage = () => {
     );
   }
 
-  if (allVocabs.length < 4) {
+  // Category Picker screen (when opened directly or user clicks "Đổi thư mục")
+  if (!activeCategory) {
+    return (
+      <div className="w-full max-w-[760px] mx-auto px-4 md:px-6 py-5 pb-10 flex flex-col gap-5">
+        <div className="bg-white border-2 border-[#E5E5E5] rounded-[22px] p-5">
+          <h1 className="text-[22px] font-black text-[#3C3C3C]">
+            Kiểm tra từ vựng
+          </h1>
+          <p className="text-[14px] font-semibold text-[#525252] mt-1">
+            Chọn "Tất cả" hoặc một thư mục cụ thể để làm bài kiểm tra toàn bộ từ trong thư mục đó (không giới hạn số câu).
+          </p>
+        </div>
+
+        {allVocabs.length === 0 ? (
+          <div className="bg-white border-2 border-[#E5E5E5] rounded-[20px] p-8 text-center flex flex-col items-center">
+            <p className="text-[16px] font-black text-[#3C3C3C] mb-2">
+              Chưa có từ vựng nào
+            </p>
+            <p className="text-[14px] text-[#525252] font-semibold mb-5">
+              Hãy thêm từ mới trước khi làm bài kiểm tra nhé.
+            </p>
+            <div className="w-full max-w-[220px]">
+              <DuoButton variant="primary" onClick={() => navigate('/add-word')}>
+                Thêm từ mới ngay
+              </DuoButton>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => handleSelectCategory('all')}
+              className="text-left p-4 rounded-2xl border-2 border-[#E5E5E5] hover:border-[#7E22CE] bg-[#F5EEFF]/50 hover:bg-[#F5EEFF] transition-all flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="text-[15px] font-black text-[#3C3C3C]">
+                  Tất cả từ vựng
+                </div>
+                <div className="text-[12px] font-bold text-[#525252] tabular-nums mt-0.5">
+                  {allVocabs.length} từ
+                </div>
+              </div>
+              <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#7E22CE] text-white text-[12px] font-extrabold">
+                Kiểm tra
+              </span>
+            </button>
+
+            {categories.map((cat) => {
+              const count = countByCategory.get(String(cat.id).toLowerCase()) || 0;
+              const isEmpty = count === 0;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  disabled={isEmpty}
+                  onClick={() => handleSelectCategory(cat.id)}
+                  className={`text-left p-4 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 ${
+                    isEmpty
+                      ? 'border-[#EEEEEE] bg-[#FAFAFA] opacity-55 cursor-not-allowed'
+                      : 'border-[#E5E5E5] hover:border-[#7E22CE] bg-white hover:bg-[#F5EEFF]/40'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-black text-[#3C3C3C] truncate">
+                      {cat.name}
+                    </div>
+                    <div className="text-[12px] font-bold text-[#525252] tabular-nums mt-0.5">
+                      {count} từ
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 px-3 py-1.5 rounded-xl text-[12px] font-extrabold ${
+                      isEmpty
+                        ? 'bg-[#E5E5E5] text-[#525252]'
+                        : 'bg-[#7E22CE] text-white'
+                    }`}
+                  >
+                    {isEmpty ? 'Trống' : 'Bắt đầu'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (exercises.length === 0) {
     return (
       <div className="w-full max-w-[460px] mx-auto px-5 py-12 flex flex-col items-center text-center">
         <div className="w-20 h-20 rounded-full bg-[#FFF3E0] text-[#9A4E00] flex items-center justify-center mb-5">
@@ -192,17 +320,17 @@ const TestPage = () => {
           </svg>
         </div>
         <h2 className="text-[22px] font-black text-[#3C3C3C] mb-2">
-          Chưa đủ từ vựng
+          Thư mục chưa có từ vựng
         </h2>
         <p className="text-[15px] text-[#4A4A4A] font-semibold mb-7 leading-relaxed">
-          Cần ít nhất 4 từ vựng trong thư mục này để tạo bài kiểm tra trắc nghiệm.
+          Thư mục này hiện chưa có từ vựng nào để tạo bài kiểm tra.
         </p>
         <div className="w-full flex flex-col gap-2.5">
-          <DuoButton variant="primary" onClick={() => navigate('/add-word')}>
-            Thêm từ mới ngay
+          <DuoButton variant="primary" onClick={() => setActiveCategory(null)}>
+            Chọn thư mục khác
           </DuoButton>
-          <DuoButton variant="ghost" onClick={() => navigate('/')}>
-            Về trang chủ
+          <DuoButton variant="ghost" onClick={() => navigate('/add-word')}>
+            Thêm từ mới ngay
           </DuoButton>
         </div>
       </div>
@@ -215,6 +343,10 @@ const TestPage = () => {
     const uniqueMistakes = Array.from(
       new Map(mistakesList.map((v) => [v.id, v])).values()
     );
+    const currentList =
+      activeCategory === 'all'
+        ? allVocabs
+        : allVocabs.filter((v) => matchCategory(v, activeCategory));
 
     return (
       <div className="w-full max-w-[540px] mx-auto px-4 md:px-6 py-8 pb-12 flex flex-col items-center">
@@ -301,10 +433,13 @@ const TestPage = () => {
           )}
           <DuoButton
             variant="primary"
-            onClick={() => startTest(allVocabs)}
+            onClick={() => startTest(currentList, allVocabs)}
             className="!bg-[#7E22CE] !shadow-[0_4px_12px_rgba(126,34,206,0.28)] hover:!bg-[#6B21A8]"
           >
             Kiểm tra lại
+          </DuoButton>
+          <DuoButton variant="ghost" onClick={() => setActiveCategory(null)}>
+            Chọn thư mục khác
           </DuoButton>
           <DuoButton variant="ghost" onClick={() => navigate('/')}>
             Về trang chủ
@@ -318,6 +453,12 @@ const TestPage = () => {
   if (!currentExercise) return null;
   const currentVocab = currentExercise.vocab;
   const progress = (currentIndex / exercises.length) * 100;
+
+  const activeCatLabel =
+    activeCategory === 'all'
+      ? 'Tất cả'
+      : categories.find((c) => matchCategory({ category_id: c.id }, activeCategory))?.name ||
+        'Thư mục';
 
   const renderOptions = (isEnAnswer = false) => (
     <div className="w-full flex flex-col gap-2.5">
@@ -367,11 +508,28 @@ const TestPage = () => {
     <div className="w-full max-w-[600px] mx-auto px-4 md:px-6 py-5 pb-10">
       {/* Progress */}
       <div className="mb-5">
-        <div className="flex items-center justify-between text-[13px] font-extrabold mb-2">
-          <span className="text-[#6B21A8] tabular-nums">
-            Câu hỏi {currentIndex + 1} / {exercises.length}
-          </span>
-          <span className="text-[#555555] tabular-nums">Điểm: {score}</span>
+        <div className="flex items-center justify-between gap-2 text-[13px] font-extrabold mb-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[#6B21A8] tabular-nums">
+              Câu {currentIndex + 1} / {exercises.length}
+            </span>
+            <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-[#F5EEFF] text-[#6B21A8]">
+              {activeCatLabel}
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-[#555555] tabular-nums">Điểm: {score}</span>
+            <button
+              type="button"
+              onClick={() => {
+                stopAudio();
+                setActiveCategory(null);
+              }}
+              className="text-[12px] font-extrabold text-[#005E9E] hover:underline"
+            >
+              Đổi thư mục
+            </button>
+          </div>
         </div>
         <div className="w-full h-3.5 bg-[#E5E5E5] rounded-full overflow-hidden">
           <div

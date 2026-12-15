@@ -12,7 +12,7 @@ import {
   getRecentWordIds,
   loadPracticeSession,
 } from '../../services/practiceStorage';
-import { deleteVocabulary, getAllVocabularies, updateVocabulary } from '../../services/vocabService';
+import { deleteVocabulary, getAllVocabularies, matchCategory, updateVocabulary } from '../../services/vocabService';
 import { playAudio } from '../../utils/speech';
 
 /* ─── Small accessible UI controls ─── */
@@ -517,9 +517,7 @@ const HomePage = () => {
   };
 
   const filteredVocabs = vocabularies.filter((v) => {
-    const matchCat =
-      activeCategory === 'all' ||
-      v.category_id?.toLowerCase() === activeCategory?.toLowerCase();
+    const matchCat = matchCategory(v, activeCategory);
     const q = search.trim().toLowerCase();
     const matchQuery =
       !q ||

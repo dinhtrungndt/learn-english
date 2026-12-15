@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import CramDrill from './CramDrill';
 import { recordStudySession } from '../../services/authService';
+import { getCategories } from '../../services/categoryService';
 import {
   clearPracticeSession,
   clearRecentWords,
@@ -13,7 +14,12 @@ import {
   removeMistakeWord,
   savePracticeSession,
 } from '../../services/practiceStorage';
-import { getAllVocabularies, getVocabulariesForReview, reviewVocabulary } from '../../services/vocabService';
+import {
+  getAllVocabularies,
+  getVocabulariesForReview,
+  matchCategory,
+  reviewVocabulary,
+} from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 
 /* ─── Audio controls ─── */
@@ -324,6 +330,8 @@ const PracticePage = () => {
 
   const [vocabList, setVocabList] = useState([]);
   const [allVocabs, setAllVocabs] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [dueVocabs, setDueVocabs] = useState([]);
   const [exercises, setExercises] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [mistakes, setMistakes] = useState(new Set());
@@ -356,6 +364,8 @@ const PracticePage = () => {
 
       let reviewData = [];
       let allData = [];
+      let cats = [];
+      let dueList = [];
 
       if (isMistakesMode) {
         allData = await getAllVocabularies();
@@ -369,19 +379,32 @@ const PracticePage = () => {
         allData = await getAllVocabularies();
         reviewData = allData.filter((v) => (v.level ?? 0) <= 1);
         if (categoryId) {
-          reviewData = reviewData.filter(
-            (v) => v.category_id?.toLowerCase() === categoryId.toLowerCase()
-          );
+          reviewData = reviewData.filter((v) => matchCategory(v, categoryId));
         }
       } else {
-        [reviewData, allData] = await Promise.all([
+        const [dueData, allList, catList] = await Promise.all([
           getVocabulariesForReview(),
           getAllVocabularies(),
+          getCategories().catch(() => []),
         ]);
-        if (categoryId) {
-          reviewData = reviewData.filter(
-            (v) => v.category_id?.toLowerCase() === categoryId.toLowerCase()
-          );
+        allData = allList;
+        cats = catList || [];
+        dueList = dueData || [];
+        setDueVocabs(dueList);
+        setCategories(cats);
+
+        if (categoryId === 'all') {
+          // Explicit "Tất cả" mode: practice ALL words
+          reviewData = allList;
+        } else if (categoryId) {
+          // Specific category: prioritize SRS-due words in that category; if none due, practice all words in that category!
+          const dueInCat = dueList.filter((v) => matchCategory(v, categoryId));
+          reviewData =
+            dueInCat.length > 0
+              ? dueInCat
+              : allList.filter((v) => matchCategory(v, categoryId));
+        } else {
+          reviewData = dueList;
         }
       }
 
@@ -420,7 +443,11 @@ const PracticePage = () => {
       }
 
       if (reviewData.length > 0) {
-        startSession(reviewData, allData, isMistakesMode);
+        const free =
+          isMistakesMode ||
+          categoryId === 'all' ||
+          (!!categoryId && dueList.filter((v) => matchCategory(v, categoryId)).length === 0);
+        startSession(reviewData, allData, free);
       }
     } catch (err) {
       console.error(err);
@@ -634,9 +661,59 @@ const PracticePage = () => {
     );
   }
 
+  const CategoryBar = () => {
+    if (mode || (categories.length === 0 && allVocabs.length === 0)) return null;
+    return (
+      <div className="hide-scrollbar flex items-center gap-2 overflow-x-auto pb-4">
+        <button
+          type="button"
+          onClick={() => navigate('/practice')}
+          className={`shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-extrabold border-2 transition-colors whitespace-nowrap ${
+            !categoryId
+              ? 'bg-[#2E7D00] border-[#2E7D00] text-white'
+              : 'bg-white border-[#E5E5E5] text-[#4A4A4A] hover:border-[#CFCFCF]'
+          }`}
+        >
+          Đến hạn ({dueVocabs.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/practice?category=all')}
+          className={`shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-extrabold border-2 transition-colors whitespace-nowrap ${
+            categoryId === 'all'
+              ? 'bg-[#006BB3] border-[#006BB3] text-white'
+              : 'bg-white border-[#E5E5E5] text-[#4A4A4A] hover:border-[#CFCFCF]'
+          }`}
+        >
+          Tất cả ({allVocabs.length})
+        </button>
+        {categories.map((cat) => {
+          const count = allVocabs.filter((v) => matchCategory(v, cat.id)).length;
+          const active = matchCategory({ category_id: categoryId }, cat.id);
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => navigate(`/practice?category=${cat.id}`)}
+              className={`shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-extrabold border-2 transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-[#006BB3] border-[#006BB3] text-white'
+                  : 'bg-white border-[#E5E5E5] text-[#4A4A4A] hover:border-[#CFCFCF]'
+              }`}
+            >
+              {cat.name} ({count})
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
   if (vocabList.length === 0) {
     return (
-      <div className="w-full max-w-[460px] mx-auto px-5 py-12 flex flex-col items-center text-center">
+      <div className="w-full max-w-[600px] mx-auto px-4 md:px-6 py-5">
+        <CategoryBar />
+        <div className="max-w-[460px] mx-auto py-8 flex flex-col items-center text-center">
         <div className="w-20 h-20 rounded-full bg-[#EDFBD0] text-[#256600] flex items-center justify-center mb-5">
           <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
@@ -664,12 +741,18 @@ const PracticePage = () => {
             : 'Bạn đã ôn hết từ vựng hôm nay rồi! Hãy thêm từ mới để tiếp tục nhé.'}
         </p>
         <div className="w-full flex flex-col gap-2.5">
+          {!mode && !categoryId && allVocabs.length > 0 && (
+            <DuoButton variant="blue" onClick={() => navigate('/practice?category=all')}>
+              Ôn tập tất cả ({allVocabs.length} từ)
+            </DuoButton>
+          )}
           <DuoButton variant="primary" onClick={() => navigate(isMistakesMode ? '/practice' : '/add-word')}>
             {isMistakesMode ? 'Ôn tập hàng ngày' : 'Thêm từ mới ngay'}
           </DuoButton>
           <DuoButton variant="ghost" onClick={() => navigate('/')}>
             Về trang chủ
           </DuoButton>
+        </div>
         </div>
       </div>
     );
@@ -757,6 +840,7 @@ const PracticePage = () => {
 
   return (
     <div className="w-full max-w-[600px] mx-auto px-4 md:px-6 py-5 pb-10">
+      <CategoryBar />
       {/* Progress card */}
       <div className="mb-5">
         <div className="flex items-center justify-between gap-2 text-[13px] font-extrabold text-[#525252] mb-2">

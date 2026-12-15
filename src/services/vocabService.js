@@ -1,7 +1,13 @@
 import apiClient from './apiClient';
 import { addQuestProgress } from './questService';
 
-// Lấy danh sách từ vựng cần ôn tập hôm nay
+export const matchCategory = (vocab, categoryId) => {
+  if (!categoryId || categoryId === 'all') return true;
+  if (vocab?.category_id === null || vocab?.category_id === undefined) return false;
+  return String(vocab.category_id).toLowerCase() === String(categoryId).toLowerCase();
+};
+
+// Lấy danh sách từ vựng cần ôn tập hôm nay (SRS)
 export const getVocabulariesForReview = async () => {
   try {
     const response = await apiClient.get('/vocabularies/review');
@@ -11,11 +17,22 @@ export const getVocabulariesForReview = async () => {
   }
 };
 
-// Lấy toàn bộ danh sách từ vựng
-export const getAllVocabularies = async (skip = 0, limit = 100) => {
+// Lấy toàn bộ danh sách từ vựng (tự động phân trang, không bị giới hạn 100 từ)
+export const getAllVocabularies = async () => {
   try {
-    const response = await apiClient.get(`/vocabularies/?skip=${skip}&limit=${limit}`);
-    return response.data;
+    const pageSize = 200;
+    let skip = 0;
+    const all = [];
+
+    while (true) {
+      const response = await apiClient.get(`/vocabularies/?skip=${skip}&limit=${pageSize}`);
+      const batch = Array.isArray(response.data) ? response.data : [];
+      all.push(...batch);
+      if (batch.length < pageSize) break;
+      skip += pageSize;
+    }
+
+    return all;
   } catch (error) {
     throw error.response?.data || { detail: 'Lỗi lấy danh sách từ vựng' };
   }
