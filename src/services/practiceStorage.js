@@ -125,3 +125,52 @@ export const clearRecentWords = () => {
     // ignore
   }
 };
+
+/* ─── In-progress Test Session Persistence ─── */
+
+const TEST_SESSION_PREFIX = 'le_test_session_v1_';
+
+const getTestSessionKey = (categoryId) =>
+  `${TEST_SESSION_PREFIX}${categoryId ? String(categoryId).toLowerCase() : 'all'}`;
+
+export const saveTestSession = (categoryId, session) => {
+  try {
+    localStorage.setItem(
+      getTestSessionKey(categoryId),
+      JSON.stringify({
+        ...session,
+        updatedAt: Date.now(),
+      })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+export const loadTestSession = (categoryId) => {
+  try {
+    const raw = localStorage.getItem(getTestSessionKey(categoryId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      !Array.isArray(parsed.exercises) ||
+      parsed.exercises.length === 0 ||
+      typeof parsed.currentIndex !== 'number' ||
+      parsed.currentIndex >= parsed.exercises.length
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+export const clearTestSession = (categoryId) => {
+  try {
+    localStorage.removeItem(getTestSessionKey(categoryId));
+  } catch {
+    // ignore
+  }
+};

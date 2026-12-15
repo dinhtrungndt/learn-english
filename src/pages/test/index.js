@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { getCategories } from '../../services/categoryService';
-import { recordMistakeWord } from '../../services/practiceStorage';
+import {
+  clearTestSession,
+  loadTestSession,
+  recordMistakeWord,
+  saveTestSession,
+} from '../../services/practiceStorage';
 import { getAllVocabularies, matchCategory } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 
@@ -48,6 +53,7 @@ const TestPage = () => {
   const [score, setScore] = useState(0);
   const [mistakesList, setMistakesList] = useState([]);
   const [isCompleted, setIsCompleted] = useState(false);
+  const [pendingResume, setPendingResume] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const [options, setOptions] = useState([]);
@@ -79,14 +85,20 @@ const TestPage = () => {
 
       if (urlCategory) {
         setActiveCategory(urlCategory);
+        const saved = checkSavedTest(urlCategory, allData);
+        if (saved) {
+          setPendingResume(saved);
+          return;
+        }
         const filtered = allData.filter((v) => matchCategory(v, urlCategory));
         if (filtered.length > 0) {
-          startTest(filtered, allData);
+          startTest(filtered, allData, urlCategory);
         } else {
           setExercises([]);
         }
       } else {
         setActiveCategory(null);
+        setPendingResume(null);
         setExercises([]);
       }
     } catch (err) {
@@ -132,7 +144,42 @@ const TestPage = () => {
     }
   };
 
-  const startTest = (targetData, allPool = allVocabsRef.current) => {
+  const checkSavedTest = (catId, allPool = allVocabsRef.current) => {
+    const saved = loadTestSession(catId);
+    if (!saved || saved.currentIndex <= 0 || saved.currentIndex >= saved.exercises.length) {
+      return null;
+    }
+    const vocabById = new Map(allPool.map((v) => [v.id, v]));
+    const restoredExercises = saved.exercises
+      .map((ex) => {
+        const vocab = vocabById.get(ex.vocabId) || ex.vocab;
+        return vocab ? { type: ex.type, vocab } : null;
+      })
+      .filter(Boolean);
+    if (restoredExercises.length === 0 || saved.currentIndex >= restoredExercises.length) {
+      return null;
+    }
+    return {
+      catId,
+      exercises: restoredExercises,
+      currentIndex: saved.currentIndex,
+      score: typeof saved.score === 'number' ? saved.score : 0,
+      mistakeIds: Array.isArray(saved.mistakeIds) ? saved.mistakeIds : [],
+    };
+  };
+
+  const persistTest = (catId, exs, nextIdx, nextScore, mistakes) => {
+    saveTestSession(catId, {
+      exercises: exs.map((e) => ({ type: e.type, vocabId: e.vocab.id, vocab: e.vocab })),
+      currentIndex: nextIdx,
+      score: nextScore,
+      mistakeIds: mistakes.map((m) => m.id),
+    });
+  };
+
+  const startTest = (targetData, allPool = allVocabsRef.current, catId = activeCategory) => {
+    clearTestSession(catId);
+    setPendingResume(null);
     setScore(0);
     setMistakesList([]);
     setIsCompleted(false);
@@ -151,17 +198,56 @@ const TestPage = () => {
     }));
 
     setExercises(newExercises);
+    persistTest(catId, newExercises, 0, 0, []);
     setupExercise(0, newExercises, allPool);
   };
 
   const handleSelectCategory = (catId) => {
     setActiveCategory(catId);
+    const saved = checkSavedTest(catId, allVocabs);
+    if (saved) {
+      setPendingResume(saved);
+      return;
+    }
     const targetData =
       catId === 'all'
         ? allVocabs
         : allVocabs.filter((v) => matchCategory(v, catId));
     if (targetData.length > 0) {
-      startTest(targetData, allVocabs);
+      startTest(targetData, allVocabs, catId);
+    } else {
+      setExercises([]);
+    }
+  };
+
+  const handleResumeTest = () => {
+    if (!pendingResume) return;
+    const vocabById = new Map(allVocabs.map((v) => [v.id, v]));
+    const restoredMistakes = pendingResume.mistakeIds
+      .map((id) => vocabById.get(id))
+      .filter(Boolean);
+
+    setExercises(pendingResume.exercises);
+    setCurrentIndex(pendingResume.currentIndex);
+    setScore(pendingResume.score);
+    setMistakesList(restoredMistakes);
+    setIsCompleted(false);
+    const resumeIdx = pendingResume.currentIndex;
+    const resumeExs = pendingResume.exercises;
+    setPendingResume(null);
+    setupExercise(resumeIdx, resumeExs, allVocabs);
+  };
+
+  const handleStartFreshTest = () => {
+    const catId = pendingResume?.catId || activeCategory;
+    clearTestSession(catId);
+    setPendingResume(null);
+    const targetData =
+      catId === 'all'
+        ? allVocabs
+        : allVocabs.filter((v) => matchCategory(v, catId));
+    if (targetData.length > 0) {
+      startTest(targetData, allVocabs, catId);
     } else {
       setExercises([]);
     }
@@ -177,15 +263,24 @@ const TestPage = () => {
       setTimeout(() => playAudio(currentExercise.vocab.word), 220);
     }
 
+    const nextScore = isCorrect ? score + 1 : score;
+    const nextMistakes = isCorrect ? mistakesList : [...mistakesList, currentExercise.vocab];
+
     if (isCorrect) {
-      setScore((prev) => prev + 1);
+      setScore(nextScore);
     } else {
       recordMistakeWord(currentExercise.vocab.id);
-      setMistakesList((prev) => [...prev, currentExercise.vocab]);
+      setMistakesList(nextMistakes);
     }
 
     const nextIndex = currentIndex + 1;
     const currentExs = exercises;
+
+    if (nextIndex < currentExs.length) {
+      persistTest(activeCategory, currentExs, nextIndex, nextScore, nextMistakes);
+    } else {
+      clearTestSession(activeCategory);
+    }
 
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
@@ -193,6 +288,7 @@ const TestPage = () => {
         setCurrentIndex(nextIndex);
         setupExercise(nextIndex, currentExs, allVocabsRef.current);
       } else {
+        clearTestSession(activeCategory);
         setIsCompleted(true);
       }
     }, currentExercise.type === 'type_word' || currentExercise.type === 'quiz_vi_to_en' ? (isCorrect ? 1350 : 2200) : (isCorrect ? 950 : 2100));
@@ -250,27 +346,37 @@ const TestPage = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            <button
-              type="button"
-              onClick={() => handleSelectCategory('all')}
-              className="text-left p-4 rounded-2xl border-2 border-[#E5E5E5] hover:border-[#7E22CE] bg-[#F5EEFF]/50 hover:bg-[#F5EEFF] transition-all flex items-center justify-between gap-3"
-            >
-              <div className="min-w-0">
-                <div className="text-[15px] font-black text-[#3C3C3C]">
-                  Tất cả từ vựng
-                </div>
-                <div className="text-[12px] font-bold text-[#525252] tabular-nums mt-0.5">
-                  {allVocabs.length} từ
-                </div>
-              </div>
-              <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#7E22CE] text-white text-[12px] font-extrabold">
-                Kiểm tra
-              </span>
-            </button>
+            {(() => {
+              const allSaved = loadTestSession('all');
+              const hasResume = allSaved && allSaved.currentIndex > 0;
+              return (
+                <button
+                  type="button"
+                  onClick={() => handleSelectCategory('all')}
+                  className="text-left p-4 rounded-2xl border-2 border-[#E5E5E5] hover:border-[#7E22CE] bg-[#F5EEFF]/50 hover:bg-[#F5EEFF] transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-black text-[#3C3C3C]">
+                      Tất cả từ vựng
+                    </div>
+                    <div className="text-[12px] font-bold text-[#525252] tabular-nums mt-0.5">
+                      {hasResume
+                        ? `Đang làm câu ${allSaved.currentIndex + 1}/${allSaved.exercises.length}`
+                        : `${allVocabs.length} từ`}
+                    </div>
+                  </div>
+                  <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#7E22CE] text-white text-[12px] font-extrabold">
+                    {hasResume ? 'Làm tiếp' : 'Kiểm tra'}
+                  </span>
+                </button>
+              );
+            })()}
 
             {categories.map((cat) => {
               const count = countByCategory.get(String(cat.id).toLowerCase()) || 0;
               const isEmpty = count === 0;
+              const catSaved = !isEmpty ? loadTestSession(cat.id) : null;
+              const hasResume = catSaved && catSaved.currentIndex > 0;
               return (
                 <button
                   key={cat.id}
@@ -288,7 +394,9 @@ const TestPage = () => {
                       {cat.name}
                     </div>
                     <div className="text-[12px] font-bold text-[#525252] tabular-nums mt-0.5">
-                      {count} từ
+                      {hasResume
+                        ? `Đang làm câu ${catSaved.currentIndex + 1}/${catSaved.exercises.length}`
+                        : `${count} từ`}
                     </div>
                   </div>
                   <span
@@ -298,13 +406,61 @@ const TestPage = () => {
                         : 'bg-[#7E22CE] text-white'
                     }`}
                   >
-                    {isEmpty ? 'Trống' : 'Bắt đầu'}
+                    {isEmpty ? 'Trống' : hasResume ? 'Làm tiếp' : 'Bắt đầu'}
                   </span>
                 </button>
               );
             })}
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (pendingResume) {
+    const resumePct = Math.round(
+      (pendingResume.currentIndex / pendingResume.exercises.length) * 100
+    );
+    return (
+      <div className="w-full max-w-[460px] mx-auto px-5 py-12 flex flex-col items-center text-center">
+        <div className="w-20 h-20 rounded-full bg-[#F5EEFF] text-[#6B21A8] flex items-center justify-center mb-5">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="5 3 19 12 5 21 5 3" />
+          </svg>
+        </div>
+        <h2 className="text-[22px] font-black text-[#3C3C3C] mb-2">
+          Tiếp tục bài kiểm tra dở?
+        </h2>
+        <p className="text-[15px] text-[#4A4A4A] font-semibold mb-5 leading-relaxed">
+          Bạn đang làm đến câu{' '}
+          <strong className="text-[#6B21A8] tabular-nums">
+            {pendingResume.currentIndex + 1} / {pendingResume.exercises.length}
+          </strong>{' '}
+          ({resumePct}%) · Điểm hiện tại: <strong className="tabular-nums">{pendingResume.score}</strong>.
+        </p>
+
+        <div className="w-full h-3 bg-[#E5E5E5] rounded-full overflow-hidden mb-7">
+          <div
+            className="h-full bg-[#7E22CE] rounded-full transition-all"
+            style={{ width: `${resumePct}%` }}
+          />
+        </div>
+
+        <div className="w-full flex flex-col gap-2.5">
+          <DuoButton
+            variant="primary"
+            onClick={handleResumeTest}
+            className="!bg-[#7E22CE] !shadow-[0_4px_12px_rgba(126,34,206,0.28)] hover:!bg-[#6B21A8]"
+          >
+            Tiếp tục làm bài
+          </DuoButton>
+          <DuoButton variant="ghost" onClick={handleStartFreshTest}>
+            Làm lại từ đầu
+          </DuoButton>
+          <DuoButton variant="ghost" onClick={() => { setPendingResume(null); setActiveCategory(null); }}>
+            Chọn thư mục khác
+          </DuoButton>
+        </div>
       </div>
     );
   }
