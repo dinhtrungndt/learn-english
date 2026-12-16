@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { getCategories } from '../../services/categoryService';
-import { getMistakeWordIds } from '../../services/practiceStorage';
+import { getSkillMistakeIds } from '../../services/practiceStorage';
 import { getAllVocabularies } from '../../services/vocabService';
 
 export const SKILLS = [
@@ -79,11 +79,9 @@ const SkillsPage = () => {
   const [selectedSkill, setSelectedSkill] = useState(null);
   const [categories, setCategories] = useState([]);
   const [vocabs, setVocabs] = useState([]);
-  const [mistakeIds, setMistakeIds] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setMistakeIds(getMistakeWordIds());
     Promise.all([getCategories(), getAllVocabularies()])
       .then(([cats, vocabList]) => {
         setCategories(cats || []);
@@ -114,10 +112,11 @@ const SkillsPage = () => {
   };
 
   const mistakeCount = useMemo(() => {
-    if (mistakeIds.length === 0 || vocabs.length === 0) return 0;
-    const idSet = new Set(mistakeIds);
+    if (!selectedSkill || vocabs.length === 0) return 0;
+    const idSet = new Set(getSkillMistakeIds(selectedSkill.id));
+    if (idSet.size === 0) return 0;
     return vocabs.filter((v) => idSet.has(v.id)).length;
-  }, [mistakeIds, vocabs]);
+  }, [selectedSkill, vocabs]);
 
   return (
     <div className="w-full max-w-[960px] mx-auto px-4 md:px-6 py-5 pb-10 flex flex-col gap-5">

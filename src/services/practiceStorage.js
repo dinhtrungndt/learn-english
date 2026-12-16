@@ -223,3 +223,50 @@ export const clearCramSession = (key) => {
     // ignore
   }
 };
+
+/* ─── Per-Skill Mistake Words (4 Kỹ năng độc lập từng kỹ năng) ─── */
+
+const SKILL_MISTAKES_PREFIX = 'le_skill_mistakes_v1_';
+
+const getSkillMistakeKey = (skillId) =>
+  `${SKILL_MISTAKES_PREFIX}${skillId ? String(skillId).toLowerCase() : 'reading'}`;
+
+export const getSkillMistakeMap = (skillId) => {
+  try {
+    const raw = localStorage.getItem(getSkillMistakeKey(skillId));
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const saveSkillMistakeMap = (skillId, map) => {
+  try {
+    localStorage.setItem(getSkillMistakeKey(skillId), JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+};
+
+export const getSkillMistakeIds = (skillId) =>
+  Object.keys(getSkillMistakeMap(skillId));
+
+export const recordSkillMistake = (skillId, vocabId) => {
+  if (!skillId || !vocabId) return;
+  const map = getSkillMistakeMap(skillId);
+  const prev = map[vocabId] || { count: 0 };
+  map[vocabId] = {
+    count: prev.count + 1,
+    lastWrongAt: Date.now(),
+  };
+  saveSkillMistakeMap(skillId, map);
+};
+
+export const removeSkillMistake = (skillId, vocabId) => {
+  if (!skillId || !vocabId) return;
+  const map = getSkillMistakeMap(skillId);
+  if (Object.prototype.hasOwnProperty.call(map, vocabId)) {
+    delete map[vocabId];
+    saveSkillMistakeMap(skillId, map);
+  }
+};

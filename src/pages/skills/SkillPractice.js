@@ -3,9 +3,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { recordStudySession } from '../../services/authService';
 import {
-  getMistakeWordIds,
-  recordMistakeWord,
-  removeMistakeWord,
+  getSkillMistakeIds,
+  recordSkillMistake,
+  removeSkillMistake,
 } from '../../services/practiceStorage';
 import { getAllVocabularies, matchCategory } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
@@ -426,7 +426,7 @@ const SkillPracticePage = () => {
 
       let filtered = all;
       if (isMistakesMode) {
-        const idSet = new Set(getMistakeWordIds());
+        const idSet = new Set(getSkillMistakeIds(skillId));
         filtered = all.filter((v) => idSet.has(v.id));
       } else if (categoryId) {
         filtered = all.filter((v) => matchCategory(v, categoryId));
@@ -491,10 +491,10 @@ const SkillPracticePage = () => {
     if (isCorrect) {
       setScore((s) => s + 1);
       if (isMistakesMode) {
-        removeMistakeWord(currentVocab.id);
+        removeSkillMistake(skillId, currentVocab.id);
       }
     } else {
-      recordMistakeWord(currentVocab.id);
+      recordSkillMistake(skillId, currentVocab.id);
       setMistakes((prev) => [...prev, currentVocab]);
     }
 
@@ -581,7 +581,7 @@ const SkillPracticePage = () => {
             variant="primary"
             onClick={() => {
               const filtered = isMistakesMode
-                ? allVocabs.filter((v) => new Set(getMistakeWordIds()).has(v.id))
+                ? allVocabs.filter((v) => new Set(getSkillMistakeIds(skillId)).has(v.id))
                 : categoryId
                 ? allVocabs.filter((v) => matchCategory(v, categoryId))
                 : allVocabs;
