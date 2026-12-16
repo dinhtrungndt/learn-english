@@ -553,6 +553,9 @@ const SkillPracticePage = () => {
 
   if (isCompleted) {
     const pct = Math.round((score / queue.length) * 100);
+    const uniqueMistakes = Array.from(
+      new Map(mistakes.map((m) => [m.id, m])).values()
+    );
     return (
       <div className="w-full max-w-[520px] mx-auto px-4 py-10 flex flex-col items-center text-center">
         <div
@@ -569,12 +572,18 @@ const SkillPracticePage = () => {
         </p>
 
         <div className="flex flex-col gap-2.5 w-full max-w-[300px]">
-          {mistakes.length > 0 && (
+          {uniqueMistakes.length > 0 && (
             <DuoButton
               variant="danger"
-              onClick={() => navigate(`/skills/practice?skill=${skillId}&mode=mistakes`)}
+              onClick={() => {
+                if (isMistakesMode) {
+                  startSession(uniqueMistakes, allVocabs);
+                } else {
+                  navigate(`/skills/practice?skill=${skillId}&mode=mistakes`);
+                }
+              }}
             >
-              Ôn lại {mistakes.length} từ vừa sai (kỹ năng {skillMeta.shortName})
+              Ôn lại {uniqueMistakes.length} từ vừa sai (kỹ năng {skillMeta.shortName})
             </DuoButton>
           )}
           <DuoButton
