@@ -3,9 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { recordStudySession } from '../../services/authService';
 import {
+  clearCramSession,
   clearRecentWords,
+  loadCramSession,
   recordMistakeWord,
   removeMistakeWord,
+  saveCramSession,
 } from '../../services/practiceStorage';
 import { reviewVocabulary } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
@@ -48,11 +51,11 @@ const SpeakerRow = ({ word }) => (
  *     3) If wrong -> locks screen showing exact word + audio until user re-types or confirms "Đã thuộc".
  * - Mode 'round': Copy all words first, then recall all words.
  */
-const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
+const CramDrill = ({ vocabList, isRecentMode, sessionKey = 'cram', titleLabel }) => {
   const navigate = useNavigate();
 
   const [drillMode, setDrillMode] = useState('word'); // 'word' | 'round'
-  const [repeatCount, setRepeatCount] = useState(3); // 2 | 3 | 5
+  const [repeatCount, setRepeatCount] = useState(3); // 1 | 2 | 3 | 5
 
   // Shared queue of steps: { stage: 'copy' | 'recall', copyStep?: number, vocab }
   const [queue, setQueue] = useState([]);
@@ -61,6 +64,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
   const [status, setStatus] = useState('idle'); // 'idle' | 'correct' | 'wrong_locked'
   const [mistakeIds, setMistakeIds] = useState(new Set());
   const [masteredIds, setMasteredIds] = useState(new Set());
+  const [pendingResume, setPendingResume] = useState(null);
   const [isDone, setIsDone] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
@@ -90,8 +94,28 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
     return [...stage1, ...stage2];
   };
 
-  useEffect(() => {
-    const fullQueue = buildQueue(drillMode, repeatCount);
+  const persistCram = (q, nextIdx, modeVal, repeatVal, mIds, mastIds) => {
+    if (!q || nextIdx >= q.length) return;
+    saveCramSession(sessionKey, {
+      queue: q.map((item) => ({
+        stage: item.stage,
+        copyStep: item.copyStep,
+        totalCopies: item.totalCopies,
+        vocabId: item.vocab.id,
+        vocab: item.vocab,
+      })),
+      index: nextIdx,
+      drillMode: modeVal,
+      repeatCount: repeatVal,
+      mistakeIds: Array.from(mIds),
+      masteredIds: Array.from(mastIds),
+    });
+  };
+
+  const startFreshSession = (modeVal = drillMode, repeatVal = repeatCount) => {
+    clearCramSession(sessionKey);
+    setPendingResume(null);
+    const fullQueue = buildQueue(modeVal, repeatVal);
     setQueue(fullQueue);
     setIndex(0);
     setTyped('');
@@ -101,15 +125,80 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
     setIsDone(false);
 
     if (fullQueue[0]) {
+      persistCram(fullQueue, 0, modeVal, repeatVal, new Set(), new Set());
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => playAudio(fullQueue[0].vocab.word), 200);
     }
+  };
+
+  useEffect(() => {
+    const saved = loadCramSession(sessionKey);
+    if (saved && saved.index > 0 && saved.index < saved.queue.length) {
+      const vocabById = new Map(vocabList.map((v) => [v.id, v]));
+      const restoredQueue = saved.queue
+        .map((item) => {
+          const vocab = vocabById.get(item.vocabId) || item.vocab;
+          return vocab
+            ? {
+                stage: item.stage,
+                copyStep: item.copyStep,
+                totalCopies: item.totalCopies,
+                vocab,
+              }
+            : null;
+        })
+        .filter(Boolean);
+
+      if (restoredQueue.length > 0 && saved.index < restoredQueue.length) {
+        setPendingResume({
+          queue: restoredQueue,
+          index: saved.index,
+          drillMode: saved.drillMode || 'word',
+          repeatCount: saved.repeatCount || 3,
+          mistakeIds: Array.isArray(saved.mistakeIds) ? saved.mistakeIds : [],
+          masteredIds: Array.isArray(saved.masteredIds) ? saved.masteredIds : [],
+        });
+        return () => {
+          if (timerRef.current) clearTimeout(timerRef.current);
+          stopAudio();
+        };
+      }
+    }
+
+    startFreshSession(drillMode, repeatCount);
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       stopAudio();
     };
-  }, [vocabList, drillMode]);
+  }, [vocabList, sessionKey]);
+
+  const handleModeSwitch = (newMode) => {
+    if (newMode === drillMode) return;
+    setDrillMode(newMode);
+    startFreshSession(newMode, repeatCount);
+  };
+
+  const handleResumeSession = () => {
+    if (!pendingResume) return;
+    setDrillMode(pendingResume.drillMode);
+    setRepeatCount(pendingResume.repeatCount);
+    setQueue(pendingResume.queue);
+    setIndex(pendingResume.index);
+    setMistakeIds(new Set(pendingResume.mistakeIds));
+    setMasteredIds(new Set(pendingResume.masteredIds));
+    setTyped('');
+    setStatus('idle');
+    setIsDone(false);
+
+    const targetItem = pendingResume.queue[pendingResume.index];
+    setPendingResume(null);
+    if (targetItem?.stage === 'copy') {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => playAudio(targetItem.vocab.word), 200);
+    }
+    setTimeout(() => inputRef.current?.focus(), 60);
+  };
 
   const handleRepeatChange = (newRepeat) => {
     setRepeatCount(newRepeat);
@@ -143,6 +232,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
     setIndex(prefix.length);
     setTyped('');
     setStatus('idle');
+    persistCram(updatedQueue, prefix.length, drillMode, newRepeat, mistakeIds, masteredIds);
   };
 
   const currentItem = queue[index];
@@ -160,6 +250,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
       setIndex(jumpIndex);
       setTyped('');
       setStatus('idle');
+      persistCram(updatedQueue, jumpIndex, drillMode, repeatCount, updatedMistakes, updatedMastered);
 
       const nextItem = updatedQueue[jumpIndex];
       // Play audio at the start of every copy step (1/3, 2/3, 3/3)
@@ -173,6 +264,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
   };
 
   const finishDrill = async (finalMastered, finalMistakes) => {
+    clearCramSession(sessionKey);
     stopAudio();
     if (isRecentMode) {
       clearRecentWords();
@@ -275,6 +367,51 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
     }
   };
 
+  if (pendingResume) {
+    const resumePct = Math.round(
+      (pendingResume.index / pendingResume.queue.length) * 100
+    );
+    const activeVocab = pendingResume.queue[pendingResume.index]?.vocab;
+    const wordPos = activeVocab
+      ? vocabList.findIndex((v) => v.id === activeVocab.id) + 1
+      : 1;
+    return (
+      <div className="w-full max-w-[460px] mx-auto px-5 py-12 flex flex-col items-center text-center">
+        <div className="w-20 h-20 rounded-full bg-[#EDFBD0] text-[#256600] flex items-center justify-center mb-5">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="5 3 19 12 5 21 5 3" />
+          </svg>
+        </div>
+        <h2 className="text-[22px] font-black text-[#3C3C3C] mb-2">
+          Tiếp tục phiên học dợt dở?
+        </h2>
+        <p className="text-[15px] text-[#4A4A4A] font-semibold mb-5 leading-relaxed">
+          Bạn đang dợt đến{' '}
+          <strong className="text-[#256600] tabular-nums">
+            Từ {wordPos} / {vocabList.length}
+          </strong>{' '}
+          ({resumePct}% tiến độ).
+        </p>
+
+        <div className="w-full h-3 bg-[#E5E5E5] rounded-full overflow-hidden mb-7">
+          <div
+            className="h-full bg-[#2E7D00] rounded-full transition-all"
+            style={{ width: `${resumePct}%` }}
+          />
+        </div>
+
+        <div className="w-full flex flex-col gap-2.5">
+          <DuoButton variant="primary" onClick={handleResumeSession}>
+            Tiếp tục học dợt
+          </DuoButton>
+          <DuoButton variant="ghost" onClick={() => startFreshSession(drillMode, repeatCount)}>
+            Học lại từ đầu
+          </DuoButton>
+        </div>
+      </div>
+    );
+  }
+
   if (isDone) {
     return (
       <div className="w-full max-w-[480px] mx-auto px-5 py-12 flex flex-col items-center text-center">
@@ -332,7 +469,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setDrillMode('word')}
+            onClick={() => handleModeSwitch('word')}
             className={`px-3 py-1.5 rounded-xl text-[12px] font-extrabold transition-colors ${
               drillMode === 'word'
                 ? 'bg-[#2E7D00] text-white'
@@ -343,7 +480,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
           </button>
           <button
             type="button"
-            onClick={() => setDrillMode('round')}
+            onClick={() => handleModeSwitch('round')}
             className={`px-3 py-1.5 rounded-xl text-[12px] font-extrabold transition-colors ${
               drillMode === 'round'
                 ? 'bg-[#2E7D00] text-white'

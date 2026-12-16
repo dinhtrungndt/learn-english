@@ -174,3 +174,52 @@ export const clearTestSession = (categoryId) => {
     // ignore
   }
 };
+
+/* ─── In-progress Cram Drill Session Persistence ─── */
+
+const CRAM_SESSION_PREFIX = 'le_cram_session_v1_';
+
+const getCramSessionKey = (key) =>
+  `${CRAM_SESSION_PREFIX}${key ? String(key).toLowerCase() : 'default'}`;
+
+export const saveCramSession = (key, session) => {
+  try {
+    localStorage.setItem(
+      getCramSessionKey(key),
+      JSON.stringify({
+        ...session,
+        updatedAt: Date.now(),
+      })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+export const loadCramSession = (key) => {
+  try {
+    const raw = localStorage.getItem(getCramSessionKey(key));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      !Array.isArray(parsed.queue) ||
+      parsed.queue.length === 0 ||
+      typeof parsed.index !== 'number' ||
+      parsed.index >= parsed.queue.length
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+export const clearCramSession = (key) => {
+  try {
+    localStorage.removeItem(getCramSessionKey(key));
+  } catch {
+    // ignore
+  }
+};

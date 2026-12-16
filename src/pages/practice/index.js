@@ -763,6 +763,7 @@ const PracticePage = () => {
       <CramDrill
         vocabList={vocabList}
         isRecentMode={isRecentMode}
+        sessionKey={isNewWordsMode && categoryId ? `new_${categoryId}` : sessionKey}
         titleLabel={isRecentMode ? 'Học dợt từ vừa thêm' : 'Học dợt từ mới'}
       />
     );
