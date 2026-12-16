@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { getCategories } from '../../services/categoryService';
+import { getMistakeWordIds } from '../../services/practiceStorage';
 import { getAllVocabularies } from '../../services/vocabService';
 
 export const SKILLS = [
@@ -78,9 +79,11 @@ const SkillsPage = () => {
   const [selectedSkill, setSelectedSkill] = useState(null);
   const [categories, setCategories] = useState([]);
   const [vocabs, setVocabs] = useState([]);
+  const [mistakeIds, setMistakeIds] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setMistakeIds(getMistakeWordIds());
     Promise.all([getCategories(), getAllVocabularies()])
       .then(([cats, vocabList]) => {
         setCategories(cats || []);
@@ -102,11 +105,19 @@ const SkillsPage = () => {
   const startSkillPractice = (categoryId) => {
     if (!selectedSkill) return;
     const params = new URLSearchParams({ skill: selectedSkill.id });
-    if (categoryId && categoryId !== 'all') {
+    if (categoryId === '__mistakes__') {
+      params.set('mode', 'mistakes');
+    } else if (categoryId && categoryId !== 'all') {
       params.set('category', categoryId);
     }
     navigate(`/skills/practice?${params.toString()}`);
   };
+
+  const mistakeCount = useMemo(() => {
+    if (mistakeIds.length === 0 || vocabs.length === 0) return 0;
+    const idSet = new Set(mistakeIds);
+    return vocabs.filter((v) => idSet.has(v.id)).length;
+  }, [mistakeIds, vocabs]);
 
   return (
     <div className="w-full max-w-[960px] mx-auto px-4 md:px-6 py-5 pb-10 flex flex-col gap-5">
@@ -222,6 +233,27 @@ const SkillsPage = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {/* Mistake words option */}
+              {mistakeCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => startSkillPractice('__mistakes__')}
+                  className="text-left p-4 rounded-2xl border-2 border-[#C62828]/40 hover:border-[#C62828] bg-[#FFF0F0] transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-black text-[#B71C1C]">
+                      Từ hay sai
+                    </div>
+                    <div className="text-[12px] font-bold text-[#B71C1C]/90 tabular-nums mt-0.5">
+                      {mistakeCount} từ cần luyện lại
+                    </div>
+                  </div>
+                  <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#C62828] text-white text-[12px] font-extrabold">
+                    Ôn ngay
+                  </span>
+                </button>
+              )}
+
               {/* All vocabularies */}
               <button
                 type="button"

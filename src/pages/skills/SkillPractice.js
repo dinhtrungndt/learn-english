@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { recordStudySession } from '../../services/authService';
-import { recordMistakeWord } from '../../services/practiceStorage';
+import {
+  getMistakeWordIds,
+  recordMistakeWord,
+  removeMistakeWord,
+} from '../../services/practiceStorage';
 import { getAllVocabularies, matchCategory } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 import { SKILLS } from './index';
@@ -374,6 +378,7 @@ const SkillPracticePage = () => {
   const params = new URLSearchParams(location.search);
   const skillId = params.get('skill') || 'reading';
   const categoryId = params.get('category');
+  const isMistakesMode = params.get('mode') === 'mistakes';
 
   const skillMeta = useMemo(
     () => SKILLS.find((s) => s.id === skillId) || SKILLS[0],
@@ -402,7 +407,7 @@ const SkillPracticePage = () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       stopAudio();
     };
-  }, [skillId, categoryId]);
+  }, [skillId, categoryId, isMistakesMode]);
 
   const loadVocabs = async () => {
     try {
@@ -411,9 +416,13 @@ const SkillPracticePage = () => {
       setAllVocabs(all);
       allVocabsRef.current = all;
 
-      const filtered = categoryId
-        ? all.filter((v) => matchCategory(v, categoryId))
-        : all;
+      let filtered = all;
+      if (isMistakesMode) {
+        const idSet = new Set(getMistakeWordIds());
+        filtered = all.filter((v) => idSet.has(v.id));
+      } else if (categoryId) {
+        filtered = all.filter((v) => matchCategory(v, categoryId));
+      }
 
       if (filtered.length > 0) {
         startSession(filtered, all);
@@ -473,6 +482,9 @@ const SkillPracticePage = () => {
 
     if (isCorrect) {
       setScore((s) => s + 1);
+      if (isMistakesMode) {
+        removeMistakeWord(currentVocab.id);
+      }
     } else {
       recordMistakeWord(currentVocab.id);
       setMistakes((prev) => [...prev, currentVocab]);
@@ -512,10 +524,12 @@ const SkillPracticePage = () => {
     return (
       <div className="w-full max-w-[460px] mx-auto px-5 py-12 text-center flex flex-col items-center">
         <h2 className="text-[22px] font-black text-[#3C3C3C] mb-2">
-          Thư mục chưa có từ vựng
+          {isMistakesMode ? 'Không còn từ nào hay sai!' : 'Thư mục chưa có từ vựng'}
         </h2>
         <p className="text-[14px] font-semibold text-[#525252] mb-6">
-          Hãy thêm từ mới vào thư mục này hoặc chọn "Tất cả từ vựng" để luyện {skillMeta.shortName}.
+          {isMistakesMode
+            ? `Bạn đã nắm vững toàn bộ từ hay sai ở kỹ năng ${skillMeta.shortName}!`
+            : `Hãy thêm từ mới vào thư mục này hoặc chọn "Tất cả từ vựng" để luyện ${skillMeta.shortName}.`}
         </p>
         <div className="w-full flex flex-col gap-2.5">
           <DuoButton variant="primary" onClick={() => navigate('/skills')}>
@@ -548,14 +562,19 @@ const SkillPracticePage = () => {
 
         <div className="flex flex-col gap-2.5 w-full max-w-[300px]">
           {mistakes.length > 0 && (
-            <DuoButton variant="danger" onClick={() => navigate('/practice?mode=mistakes')}>
-              Ôn lại {mistakes.length} từ vừa sai
+            <DuoButton
+              variant="danger"
+              onClick={() => navigate(`/skills/practice?skill=${skillId}&mode=mistakes`)}
+            >
+              Ôn lại {mistakes.length} từ vừa sai (kỹ năng {skillMeta.shortName})
             </DuoButton>
           )}
           <DuoButton
             variant="primary"
             onClick={() => {
-              const filtered = categoryId
+              const filtered = isMistakesMode
+                ? allVocabs.filter((v) => new Set(getMistakeWordIds()).has(v.id))
+                : categoryId
                 ? allVocabs.filter((v) => matchCategory(v, categoryId))
                 : allVocabs;
               startSession(filtered, allVocabs);
