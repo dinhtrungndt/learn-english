@@ -125,7 +125,7 @@ const AddWordPage = () => {
     if (!newCatName.trim()) return;
     try {
       const created = await createCategory(newCatName.trim());
-      setCategories((prev) => [...prev, created]);
+      setCategories((prev) => [created, ...prev]);
       setCategoryId(created.id);
       setNewCatName('');
       setShowNewCat(false);

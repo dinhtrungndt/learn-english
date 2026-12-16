@@ -47,11 +47,21 @@ export const createCategory = async (name) => {
     const response = await apiClient.post('/categories/', { name });
     const order = getCategoryOrder();
     if (response.data?.id) {
-      saveCategoryOrder([...order, String(response.data.id)]);
+      const newId = String(response.data.id);
+      saveCategoryOrder([newId, ...order.filter((item) => String(item) !== newId)]);
     }
     return response.data;
   } catch (error) {
     throw error.response?.data || { detail: 'Lỗi tạo thư mục' };
+  }
+};
+
+export const updateCategory = async (id, name) => {
+  try {
+    const response = await apiClient.put(`/categories/${id}`, { name });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { detail: 'Lỗi đổi tên thư mục' };
   }
 };
 

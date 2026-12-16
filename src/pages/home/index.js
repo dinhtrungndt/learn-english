@@ -6,6 +6,7 @@ import {
   deleteCategory,
   getCategories,
   saveCategoryOrder,
+  updateCategory,
 } from '../../services/categoryService';
 import {
   getMistakeWordIds,
@@ -225,11 +226,14 @@ const DeleteModal = ({ vocab, onClose, onConfirm, isDeleting }) => (
   </Overlay>
 );
 
-/* ─── Categories Modal (inline confirm + reorder, no window.confirm) ─── */
-const CategoriesModal = ({ categories, onClose, onAdd, onDelete, onReorder }) => {
+/* ─── Categories Modal (inline confirm + rename + reorder, no window.confirm) ─── */
+const CategoriesModal = ({ categories, onClose, onAdd, onRename, onDelete, onReorder }) => {
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
   const [confirmId, setConfirmId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editingName, setEditingName] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const handleAdd = async () => {
     if (!name.trim()) return;
@@ -237,6 +241,14 @@ const CategoriesModal = ({ categories, onClose, onAdd, onDelete, onReorder }) =>
     await onAdd(name.trim());
     setName('');
     setAdding(false);
+  };
+
+  const handleSaveRename = async (id) => {
+    if (!editingName.trim() || savingEdit) return;
+    setSavingEdit(true);
+    await onRename(id, editingName.trim());
+    setSavingEdit(false);
+    setEditingId(null);
   };
 
   const moveCategory = (index, direction) => {
@@ -288,68 +300,113 @@ const CategoriesModal = ({ categories, onClose, onAdd, onDelete, onReorder }) =>
                   key={cat.id}
                   className="flex items-center justify-between gap-2 px-3 py-2.5 bg-[#F7F7F7] rounded-[14px]"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[12px] font-extrabold text-[#595959] w-5 text-center tabular-nums shrink-0">
-                      {idx + 1}
-                    </span>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#006BB3" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
-                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                    </svg>
-                    <span className="text-[15px] font-extrabold text-[#3C3C3C] truncate">
-                      {cat.name}
-                    </span>
-                  </div>
-
-                  {confirmId === cat.id ? (
-                    <div className="flex items-center gap-1.5 shrink-0">
+                  {editingId === cat.id ? (
+                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={editingName}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleSaveRename(cat.id);
+                          if (e.key === 'Escape') setEditingId(null);
+                        }}
+                        className="app-input flex-1 h-[36px] text-[14px] bg-white px-2.5"
+                      />
                       <button
                         type="button"
-                        onClick={async () => {
-                          await onDelete(cat.id);
-                          setConfirmId(null);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-[#C62828] text-white text-[12px] font-extrabold"
+                        disabled={savingEdit || !editingName.trim()}
+                        onClick={() => handleSaveRename(cat.id)}
+                        className="px-2.5 h-[36px] rounded-lg bg-[#2E7D00] text-white text-[12px] font-extrabold disabled:opacity-45 shrink-0"
                       >
-                        Xóa
+                        Lưu
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmId(null)}
-                        className="px-2 py-1 rounded-lg bg-white border border-[#E5E5E5] text-[#4A4A4A] text-[12px] font-bold"
+                        onClick={() => setEditingId(null)}
+                        className="px-2.5 h-[36px] rounded-lg bg-white border border-[#E5E5E5] text-[#4A4A4A] text-[12px] font-bold shrink-0"
                       >
                         Hủy
                       </button>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        aria-label={`Đưa thư mục ${cat.name} lên trên`}
-                        onClick={() => moveCategory(idx, -1)}
-                        className="w-8 h-8 rounded-lg bg-white border border-[#E5E5E5] text-[#4A4A4A] hover:border-[#006BB3] hover:text-[#005E9E] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors"
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="18 15 12 9 6 15" />
+                    <>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[12px] font-extrabold text-[#595959] w-5 text-center tabular-nums shrink-0">
+                          {idx + 1}
+                        </span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#006BB3" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                         </svg>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === categories.length - 1}
-                        aria-label={`Đưa thư mục ${cat.name} xuống dưới`}
-                        onClick={() => moveCategory(idx, 1)}
-                        className="w-8 h-8 rounded-lg bg-white border border-[#E5E5E5] text-[#4A4A4A] hover:border-[#006BB3] hover:text-[#005E9E] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors"
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="6 9 12 15 18 9" />
-                        </svg>
-                      </button>
-                      <IconBtn
-                        type="delete"
-                        label={`Xóa thư mục ${cat.name}`}
-                        onClick={() => setConfirmId(cat.id)}
-                      />
-                    </div>
+                        <span className="text-[15px] font-extrabold text-[#3C3C3C] truncate">
+                          {cat.name}
+                        </span>
+                      </div>
+
+                      {confirmId === cat.id ? (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onDelete(cat.id);
+                              setConfirmId(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#C62828] text-white text-[12px] font-extrabold"
+                          >
+                            Xóa
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmId(null)}
+                            className="px-2 py-1 rounded-lg bg-white border border-[#E5E5E5] text-[#4A4A4A] text-[12px] font-bold"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            aria-label={`Đưa thư mục ${cat.name} lên trên`}
+                            onClick={() => moveCategory(idx, -1)}
+                            className="w-8 h-8 rounded-lg bg-white border border-[#E5E5E5] text-[#4A4A4A] hover:border-[#006BB3] hover:text-[#005E9E] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors"
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="18 15 12 9 6 15" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === categories.length - 1}
+                            aria-label={`Đưa thư mục ${cat.name} xuống dưới`}
+                            onClick={() => moveCategory(idx, 1)}
+                            className="w-8 h-8 rounded-lg bg-white border border-[#E5E5E5] text-[#4A4A4A] hover:border-[#006BB3] hover:text-[#005E9E] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors"
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                          </button>
+                          <IconBtn
+                            type="edit"
+                            label={`Đổi tên thư mục ${cat.name}`}
+                            onClick={() => {
+                              setConfirmId(null);
+                              setEditingId(cat.id);
+                              setEditingName(cat.name);
+                            }}
+                          />
+                          <IconBtn
+                            type="delete"
+                            label={`Xóa thư mục ${cat.name}`}
+                            onClick={() => {
+                              setEditingId(null);
+                              setConfirmId(cat.id);
+                            }}
+                          />
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               ))}
@@ -494,9 +551,18 @@ const HomePage = () => {
   const handleAddCategory = async (name) => {
     try {
       const cat = await createCategory(name);
-      setCategories((prev) => [...prev, cat]);
+      setCategories((prev) => [cat, ...prev]);
     } catch {
       showToast('Lỗi khi thêm thư mục.');
+    }
+  };
+
+  const handleRenameCategory = async (id, newName) => {
+    try {
+      const updated = await updateCategory(id, newName);
+      setCategories((prev) => prev.map((c) => (c.id === id ? updated : c)));
+    } catch {
+      showToast('Lỗi khi đổi tên thư mục.');
     }
   };
 
@@ -822,6 +888,7 @@ const HomePage = () => {
           categories={categories}
           onClose={() => setShowCategories(false)}
           onAdd={handleAddCategory}
+          onRename={handleRenameCategory}
           onDelete={handleDeleteCategory}
           onReorder={handleReorderCategories}
         />
