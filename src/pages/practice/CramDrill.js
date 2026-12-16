@@ -162,8 +162,8 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
       setStatus('idle');
 
       const nextItem = updatedQueue[jumpIndex];
-      // Play audio on first copy step of a word (or copy stage in round mode)
-      if (nextItem.stage === 'copy' && nextItem.copyStep === 1) {
+      // Play audio at the start of every copy step (1/3, 2/3, 3/3)
+      if (nextItem.stage === 'copy') {
         timerRef.current = setTimeout(() => playAudio(nextItem.vocab.word), 180);
       }
       setTimeout(() => inputRef.current?.focus(), 60);
@@ -212,14 +212,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
 
     if (isExact) {
       playFeedbackSound(true);
-      // Only re-pronounce on recall or final copy so repeated copies feel snappy
-      if (
-        currentItem.stage === 'recall' ||
-        currentItem.copyStep === currentItem.totalCopies ||
-        status === 'wrong_locked'
-      ) {
-        playAudio(currentItem.vocab.word);
-      }
+      setTimeout(() => playAudio(currentItem.vocab.word), 160);
 
       const nextMastered = new Set(masteredIds);
       if (currentItem.stage === 'recall') {
@@ -231,7 +224,7 @@ const CramDrill = ({ vocabList, isRecentMode, titleLabel }) => {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         moveToNext(queue, nextMastered, mistakeIds, index + 1);
-      }, currentItem.stage === 'copy' && status !== 'wrong_locked' ? 450 : 900);
+      }, 1250);
     } else {
       // WRONG -> Lock screen! Show correct word, play audio, DO NOT auto-advance!
       playFeedbackSound(false);
