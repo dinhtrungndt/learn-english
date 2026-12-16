@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import {
@@ -14,7 +14,7 @@ import {
   loadPracticeSession,
 } from '../../services/practiceStorage';
 import { deleteVocabulary, getAllVocabularies, matchCategory, updateVocabulary } from '../../services/vocabService';
-import { playAudio } from '../../utils/speech';
+import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
 
 /* ─── Small accessible UI controls ─── */
 const SpeakerBtn = ({ word }) => (
@@ -442,8 +442,199 @@ const ActionCard = ({ icon, title, subtitle, bgTint, accentText, borderHover, on
   </button>
 );
 
+/* ─── Single Word Infinite Loop Modal ─── */
+const SingleWordLoopModal = ({ vocab, onClose }) => {
+  const [typed, setTyped] = useState('');
+  const [hideWord, setHideWord] = useState(false);
+  const [reps, setReps] = useState(0);
+  const [feedback, setFeedback] = useState(null); // 'correct' | 'incorrect' | null
+  const [ipa, setIpa] = useState(vocab.phonetic || '');
+  const inputRef = useRef(null);
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    playAudio(vocab.word);
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 60);
+
+    let cancelled = false;
+    if (!vocab.phonetic && vocab.word) {
+      fetch(
+        `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(
+          vocab.word.trim().toLowerCase()
+        )}`
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (cancelled || !Array.isArray(data) || !data[0]) return;
+          const found =
+            data[0].phonetic ||
+            (data[0].phonetics || []).find((p) => p.text)?.text ||
+            '';
+          if (found) setIpa(found);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+      clearTimeout(focusTimer);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      stopAudio();
+    };
+  }, [vocab]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const clean = typed.trim().toLowerCase();
+    if (!clean) return;
+
+    const target = vocab.word.trim().toLowerCase();
+    const ok = clean === target;
+
+    playFeedbackSound(ok);
+    setTimeout(() => playAudio(vocab.word), 160);
+
+    if (ok) {
+      setReps((r) => r + 1);
+      setFeedback('correct');
+      setTyped('');
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        setFeedback(null);
+        inputRef.current?.focus();
+      }, 750);
+    } else {
+      setFeedback('incorrect');
+      setTyped('');
+      setTimeout(() => inputRef.current?.focus(), 40);
+    }
+  };
+
+  return (
+    <Overlay onClose={onClose}>
+      <div className="px-5 pt-2 pb-6 overflow-y-auto flex-1 flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[19px] font-black text-[#3C3C3C]">Luyện lặp 1 từ</h2>
+            <span className="text-[12px] font-extrabold text-[#256600] bg-[#EDFBD0] px-2.5 py-0.5 rounded-full tabular-nums">
+              Đã lặp: {reps}×
+            </span>
+          </div>
+          <CloseBtn onClick={onClose} />
+        </div>
+
+        <div className="bg-[#F7F7F7] border-2 border-[#E5E5E5] rounded-2xl p-5 text-center flex flex-col items-center gap-2">
+          {hideWord ? (
+            <div className="text-[13px] font-extrabold text-[#6B21A8] bg-[#F5EEFF] px-3 py-1 rounded-full">
+              Đang che từ — tự nhớ lại
+            </div>
+          ) : (
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              <span className="text-[30px] font-black text-[#3C3C3C] leading-tight">
+                {vocab.word}
+              </span>
+            </div>
+          )}
+
+          {ipa && !hideWord && (
+            <span className="text-[13px] font-bold text-[#005E9E]">{ipa}</span>
+          )}
+
+          <p className="text-[17px] font-extrabold text-[#256600]">
+            {vocab.meaning}
+          </p>
+
+          {vocab.example && (
+            <p className="text-[13px] font-semibold text-[#525252] italic">
+              "{vocab.example}"
+            </p>
+          )}
+
+          <div className="flex items-center gap-2 mt-2">
+            <button
+              type="button"
+              onClick={() => playAudio(vocab.word, 'slow')}
+              className="px-3 h-8 rounded-lg bg-[#E8F6FD] text-[#005E9E] text-[12px] font-extrabold"
+            >
+              0.5x
+            </button>
+            <button
+              type="button"
+              onClick={() => playAudio(vocab.word, 'normal')}
+              className="px-4 h-8 rounded-lg bg-[#006BB3] text-white text-[12px] font-extrabold flex items-center gap-1.5"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              Nghe
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setHideWord((v) => !v);
+                setTimeout(() => inputRef.current?.focus(), 40);
+              }}
+              className={`px-3 h-8 rounded-lg text-[12px] font-extrabold border ${
+                hideWord
+                  ? 'bg-[#F5EEFF] border-[#7E22CE]/40 text-[#6B21A8]'
+                  : 'bg-white border-[#E5E5E5] text-[#4A4A4A]'
+              }`}
+            >
+              {hideWord ? 'Hiện từ' : 'Che từ'}
+            </button>
+          </div>
+        </div>
+
+        {feedback === 'incorrect' && (
+          <div
+            role="alert"
+            className="px-4 py-2.5 rounded-xl bg-[#FFF0F0] border border-[#C62828]/40 text-[#B71C1C] text-[13px] font-extrabold text-center"
+          >
+            Chưa đúng! Đáp án: <strong>{vocab.word}</strong> — thử gõ lại nhé.
+          </div>
+        )}
+
+        {feedback === 'correct' && (
+          <div
+            role="status"
+            className="px-4 py-2.5 rounded-xl bg-[#EDFBD0] border border-[#2E7D00]/40 text-[#256600] text-[13px] font-extrabold text-center"
+          >
+            Chính xác! Tiếp tục gõ để lặp lại...
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <input
+            ref={inputRef}
+            type="text"
+            autoFocus
+            autoComplete="off"
+            autoCapitalize="none"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder={
+              hideWord ? 'Nhập từ tiếng Anh...' : `Gõ lại "${vocab.word}"...`
+            }
+            className={`w-full h-[54px] rounded-[14px] border-2 px-4 text-[19px] font-extrabold text-center outline-none transition-colors ${
+              feedback === 'correct'
+                ? 'border-[#2E7D00] bg-[#EDFBD0] text-[#256600]'
+                : feedback === 'incorrect'
+                ? 'border-[#C62828] bg-[#FFF0F0] text-[#3C3C3C] focus:bg-white'
+                : 'border-[#E5E5E5] bg-[#F7F7F7] text-[#3C3C3C] focus:border-[#006BB3] focus:bg-white'
+            }`}
+          />
+          <DuoButton type="submit" variant="primary">
+            Kiểm tra & Lặp tiếp
+          </DuoButton>
+        </form>
+      </div>
+    </Overlay>
+  );
+};
+
 /* ─── Vocab Card ─── */
-const VocabCard = ({ vocab, onEdit, onDelete }) => (
+const VocabCard = ({ vocab, onDrill, onEdit, onDelete }) => (
   <article className="bg-white border-2 border-[#E5E5E5] hover:border-[#006BB3] rounded-[18px] p-4 transition-colors flex flex-col gap-1.5">
     <div className="flex items-start justify-between gap-2">
       <div className="flex items-center gap-2 min-w-0">
@@ -456,6 +647,20 @@ const VocabCard = ({ vocab, onEdit, onDelete }) => (
         <span className="text-[12px] font-extrabold text-[#005E9E] bg-[#E8F6FD] px-2 py-1 rounded-md tabular-nums">
           Cấp {vocab.level}
         </span>
+        <button
+          type="button"
+          aria-label={`Luyện lặp từ ${vocab.word}`}
+          title="Luyện lặp từ này"
+          onClick={onDrill}
+          className="w-8 h-8 rounded-lg bg-[#EDFBD0] text-[#256600] hover:bg-[#DCF5B0] flex items-center justify-center transition-colors shrink-0"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="17 1 21 5 17 9" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <polyline points="7 23 3 19 7 15" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          </svg>
+        </button>
         <IconBtn type="edit" label={`Sửa từ ${vocab.word}`} onClick={onEdit} />
         <IconBtn type="delete" label={`Xóa từ ${vocab.word}`} onClick={onDelete} />
       </div>
@@ -485,6 +690,7 @@ const HomePage = () => {
 
   const [editingVocab, setEditingVocab] = useState(null);
   const [deletingVocab, setDeletingVocab] = useState(null);
+  const [drillingVocab, setDrillingVocab] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showCategories, setShowCategories] = useState(false);
   const [mistakeCount, setMistakeCount] = useState(0);
@@ -859,6 +1065,7 @@ const HomePage = () => {
             <VocabCard
               key={vocab.id}
               vocab={vocab}
+              onDrill={() => setDrillingVocab(vocab)}
               onEdit={() => setEditingVocab(vocab)}
               onDelete={() => setDeletingVocab(vocab)}
             />
@@ -867,6 +1074,12 @@ const HomePage = () => {
       )}
 
       {/* Modals */}
+      {drillingVocab && (
+        <SingleWordLoopModal
+          vocab={drillingVocab}
+          onClose={() => setDrillingVocab(null)}
+        />
+      )}
       {editingVocab && (
         <EditModal
           vocab={editingVocab}
