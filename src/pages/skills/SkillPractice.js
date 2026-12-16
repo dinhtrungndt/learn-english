@@ -9,6 +9,7 @@ import {
 } from '../../services/practiceStorage';
 import { getAllVocabularies, matchCategory } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
+import { isTypedWordMatch } from '../../utils/wordMatch';
 import { SKILLS } from './index';
 
 const normalizeSpeech = (text = '') =>
@@ -726,9 +727,7 @@ const SkillPracticePage = () => {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!feedback) {
-                  handleAnswer(
-                    typed.trim().toLowerCase() === currentVocab.word.toLowerCase()
-                  );
+                  handleAnswer(isTypedWordMatch(typed, currentVocab.word));
                 }
               }}
               className="w-full flex flex-col gap-3.5"

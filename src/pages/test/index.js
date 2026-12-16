@@ -10,6 +10,7 @@ import {
 } from '../../services/practiceStorage';
 import { getAllVocabularies, matchCategory } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
+import { isTypedWordMatch } from '../../utils/wordMatch';
 
 const SpeakerRow = ({ word }) => (
   <div className="flex items-center justify-center gap-3">
@@ -315,8 +316,7 @@ const TestPage = () => {
     e.preventDefault();
     if (feedback) return;
     submitAnswer(
-      typedAnswer.trim().toLowerCase() ===
-        exercises[currentIndex].vocab.word.toLowerCase()
+      isTypedWordMatch(typedAnswer, exercises[currentIndex].vocab.word)
     );
   };
 

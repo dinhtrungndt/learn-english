@@ -16,6 +16,7 @@ import {
 } from '../../services/practiceStorage';
 import { deleteVocabulary, getAllVocabularies, matchCategory, updateVocabulary } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
+import { isTypedWordMatch } from '../../utils/wordMatch';
 
 /* ─── Small accessible UI controls ─── */
 const SpeakerBtn = ({ word }) => (
@@ -486,11 +487,10 @@ const SingleWordLoopModal = ({ vocab, onClose }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const clean = typed.trim().toLowerCase();
+    const clean = typed.trim();
     if (!clean) return;
 
-    const target = vocab.word.trim().toLowerCase();
-    const ok = clean === target;
+    const ok = isTypedWordMatch(clean, vocab.word);
 
     playFeedbackSound(ok);
     setTimeout(() => playAudio(vocab.word), 160);

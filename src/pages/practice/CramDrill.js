@@ -12,6 +12,7 @@ import {
 } from '../../services/practiceStorage';
 import { reviewVocabulary } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
+import { isTypedWordMatch } from '../../utils/wordMatch';
 
 const SpeakerRow = ({ word }) => (
   <div className="flex items-center justify-center gap-3">
@@ -303,11 +304,9 @@ const CramDrill = ({ vocabList, isRecentMode, sessionKey = 'cram', titleLabel })
     e.preventDefault();
     if (!currentItem) return;
 
-    const cleanTyped = typed.trim().toLowerCase();
-    const target = currentItem.vocab.word.trim().toLowerCase();
-    if (!cleanTyped) return;
+    if (!typed.trim()) return;
 
-    const isExact = cleanTyped === target;
+    const isExact = isTypedWordMatch(typed, currentItem.vocab.word);
 
     if (isExact) {
       playFeedbackSound(true);

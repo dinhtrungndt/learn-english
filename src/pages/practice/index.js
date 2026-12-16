@@ -21,6 +21,7 @@ import {
   reviewVocabulary,
 } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
+import { isTypedWordMatch } from '../../utils/wordMatch';
 
 /* ─── Audio controls ─── */
 const SpeakerRow = ({ word, className = '' }) => (
@@ -938,7 +939,7 @@ const PracticePage = () => {
             vocab={currentVocab}
             feedback={feedback}
             onSubmit={(val) => {
-              const correct = val.trim().toLowerCase() === currentVocab.word.toLowerCase();
+              const correct = isTypedWordMatch(val, currentVocab.word);
               submitAnswer(correct);
             }}
           />
