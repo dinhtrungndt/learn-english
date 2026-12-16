@@ -400,6 +400,14 @@ const SkillPracticePage = () => {
 
   const timerRef = useRef(null);
   const allVocabsRef = useRef([]);
+  const writeInputRef = useRef(null);
+
+  useEffect(() => {
+    if (skillId === 'writing' && !feedback && !isCompleted && queue.length > 0) {
+      const t = setTimeout(() => writeInputRef.current?.focus(), 40);
+      return () => clearTimeout(t);
+    }
+  }, [currentIndex, skillId, feedback, isCompleted, queue.length]);
 
   useEffect(() => {
     loadVocabs();
@@ -714,6 +722,7 @@ const SkillPracticePage = () => {
               className="w-full flex flex-col gap-3.5"
             >
               <input
+                ref={writeInputRef}
                 type="text"
                 autoFocus
                 autoComplete="off"

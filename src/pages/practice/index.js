@@ -178,10 +178,15 @@ const ListenExercise = ({ vocab, options, feedback, selectedId, onSelect }) => (
 
 const TypeExercise = ({ vocab, feedback, onSubmit }) => {
   const [val, setVal] = useState('');
+  const inputRef = useRef(null);
 
   useEffect(() => {
     setVal('');
-  }, [vocab.id]);
+    if (!feedback) {
+      const t = setTimeout(() => inputRef.current?.focus(), 40);
+      return () => clearTimeout(t);
+    }
+  }, [vocab.id, feedback]);
 
   const inputState =
     feedback === 'correct'
@@ -214,6 +219,7 @@ const TypeExercise = ({ vocab, feedback, onSubmit }) => {
 
       <form onSubmit={handleSubmit} className="w-full flex flex-col gap-3.5">
         <input
+          ref={inputRef}
           type="text"
           autoFocus
           autoComplete="off"

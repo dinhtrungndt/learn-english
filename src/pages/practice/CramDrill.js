@@ -71,6 +71,13 @@ const CramDrill = ({ vocabList, isRecentMode, sessionKey = 'cram', titleLabel })
   const inputRef = useRef(null);
   const timerRef = useRef(null);
 
+  useEffect(() => {
+    if (status !== 'correct' && !pendingResume && !isDone && queue.length > 0) {
+      const t = setTimeout(() => inputRef.current?.focus(), 40);
+      return () => clearTimeout(t);
+    }
+  }, [index, status, pendingResume, isDone, queue.length]);
+
   const buildQueue = (mode, repeats) => {
     if (mode === 'word') {
       const steps = [];

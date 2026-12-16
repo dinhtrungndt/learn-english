@@ -63,6 +63,14 @@ const TestPage = () => {
 
   const timerRef = useRef(null);
   const allVocabsRef = useRef([]);
+  const typeInputRef = useRef(null);
+
+  useEffect(() => {
+    if (exercises[currentIndex]?.type === 'type_word' && !feedback && !isCompleted && !pendingResume) {
+      const t = setTimeout(() => typeInputRef.current?.focus(), 40);
+      return () => clearTimeout(t);
+    }
+  }, [currentIndex, exercises, feedback, isCompleted, pendingResume]);
 
   useEffect(() => {
     fetchData();
@@ -772,6 +780,7 @@ const TestPage = () => {
             </div>
             <form onSubmit={checkTypingAnswer} className="w-full flex flex-col gap-3.5">
               <input
+                ref={typeInputRef}
                 type="text"
                 autoFocus
                 autoComplete="off"

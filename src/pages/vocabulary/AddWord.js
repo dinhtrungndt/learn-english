@@ -27,6 +27,7 @@ const AddWordPage = () => {
   const [success, setSuccess] = useState(false);
   const [recentCount, setRecentCount] = useState(0);
   const timerRef = useRef(null);
+  const wordInputRef = useRef(null);
 
   useEffect(() => {
     getCategories().then(setCategories).catch(() => {});
@@ -112,6 +113,7 @@ const AddWordPage = () => {
       setMeaning('');
       setExample('');
       setCategoryId('');
+      setTimeout(() => wordInputRef.current?.focus(), 40);
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setSuccess(false), 2600);
     } catch (err) {
@@ -199,8 +201,10 @@ const AddWordPage = () => {
               </button>
             </div>
             <input
+              ref={wordInputRef}
               id="add-word"
               type="text"
+              autoFocus
               value={word}
               onChange={(e) => {
                 setWord(e.target.value);
