@@ -81,6 +81,7 @@ export const getUserProfile = async () => {
       const updatedUser = { ...currentUser, ...response.data };
       const encryptedUser = encryptData(updatedUser);
       localStorage.setItem(AUTH_CONFIG.USER_KEY, encryptedUser);
+      window.dispatchEvent(new Event('le-user-updated'));
     }
     return response.data;
   } catch (error) {
@@ -101,6 +102,7 @@ export const updateProfileAPI = async (payload) => {
       const updatedUser = { ...currentUser, ...response.data };
       const encryptedUser = encryptData(updatedUser);
       localStorage.setItem(AUTH_CONFIG.USER_KEY, encryptedUser);
+      window.dispatchEvent(new Event('le-user-updated'));
     }
     return response.data;
   } catch (error) {

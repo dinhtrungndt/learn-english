@@ -29,6 +29,13 @@ export const AuthProvider = ({ children }) => {
       }
     };
     initAuth();
+
+    const syncFromStorage = () => {
+      const updated = getCurrentUser();
+      if (updated) setUser(updated);
+    };
+    window.addEventListener('le-user-updated', syncFromStorage);
+    return () => window.removeEventListener('le-user-updated', syncFromStorage);
   }, []);
 
   const login = async (username, password) => {

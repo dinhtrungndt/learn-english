@@ -12,6 +12,7 @@ import {
   getMistakeWordIds,
   getRecentWordIds,
   loadPracticeSession,
+  purgeWordFromStorage,
 } from '../../services/practiceStorage';
 import { deleteVocabulary, getAllVocabularies, matchCategory, updateVocabulary } from '../../services/vocabService';
 import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
@@ -693,8 +694,6 @@ const HomePage = () => {
   const [drillingVocab, setDrillingVocab] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showCategories, setShowCategories] = useState(false);
-  const [mistakeCount, setMistakeCount] = useState(0);
-  const [recentCount, setRecentCount] = useState(0);
   const [resumeInfo, setResumeInfo] = useState(null);
 
   const showToast = (msg) => {
@@ -705,8 +704,6 @@ const HomePage = () => {
   useEffect(() => {
     fetchVocabs();
     getCategories().then(setCategories).catch(() => {});
-    setMistakeCount(getMistakeWordIds().length);
-    setRecentCount(getRecentWordIds().length);
     const saved = loadPracticeSession('all');
     if (saved && saved.currentIndex > 0 && saved.currentIndex < saved.exercises.length) {
       setResumeInfo({
@@ -745,6 +742,7 @@ const HomePage = () => {
     try {
       setIsDeleting(true);
       await deleteVocabulary(deletingVocab.id);
+      purgeWordFromStorage(deletingVocab.id);
       setVocabularies((prev) => prev.filter((v) => v.id !== deletingVocab.id));
       setDeletingVocab(null);
     } catch {
@@ -801,6 +799,9 @@ const HomePage = () => {
   const activeCatName =
     categories.find((c) => c.id === activeCategory)?.name || 'Thư mục';
   const catQuery = activeCategory !== 'all' ? `?category=${activeCategory}` : '';
+  const existingIdSet = new Set(vocabularies.map((v) => v.id));
+  const mistakeCount = getMistakeWordIds().filter((id) => existingIdSet.has(id)).length;
+  const recentCount = getRecentWordIds().filter((id) => existingIdSet.has(id)).length;
   const newWordsCount = (
     activeCategory === 'all' ? vocabularies : filteredVocabs
   ).filter((v) => (v.level ?? 0) <= 1).length;

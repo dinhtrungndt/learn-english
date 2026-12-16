@@ -62,6 +62,7 @@ const TestPage = () => {
   const [selectedOption, setSelectedOption] = useState(null);
 
   const timerRef = useRef(null);
+  const audioTimerRef = useRef(null);
   const allVocabsRef = useRef([]);
   const typeInputRef = useRef(null);
 
@@ -76,6 +77,7 @@ const TestPage = () => {
     fetchData();
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
       stopAudio();
     };
   }, [urlCategory]);
@@ -268,7 +270,8 @@ const TestPage = () => {
     setFeedback(isCorrect ? 'correct' : 'incorrect');
     playFeedbackSound(isCorrect);
     if (currentExercise.type === 'type_word' || currentExercise.type === 'quiz_vi_to_en') {
-      setTimeout(() => playAudio(currentExercise.vocab.word), 220);
+      if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
+      audioTimerRef.current = setTimeout(() => playAudio(currentExercise.vocab.word), 220);
     }
 
     const nextScore = isCorrect ? score + 1 : score;

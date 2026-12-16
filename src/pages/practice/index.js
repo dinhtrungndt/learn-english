@@ -352,12 +352,15 @@ const PracticePage = () => {
   const [selectedOption, setSelectedOption] = useState(null);
 
   const timerRef = useRef(null);
+  const audioTimerRef = useRef(null);
   const allVocabsRef = useRef([]);
+  const sessionVocabsRef = useRef([]);
 
   useEffect(() => {
     fetchData();
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
       stopAudio();
     };
   }, [categoryId, mode]);
@@ -515,6 +518,7 @@ const PracticePage = () => {
     setMistakes(new Set());
     setIsCompleted(false);
     setCurrentIndex(0);
+    sessionVocabsRef.current = reviewData;
     let exs = [];
     reviewData.forEach((vocab) => {
       exs.push({ type: 'flashcard', vocab });
@@ -538,8 +542,9 @@ const PracticePage = () => {
     stopAudio();
     setIsCompleted(true);
 
-    // Update persistent mistake list
-    vocabList.forEach((v) => {
+    // Update persistent mistake list only for words in this session
+    const activeWords = sessionVocabsRef.current.length > 0 ? sessionVocabsRef.current : vocabList;
+    activeWords.forEach((v) => {
       if (finalMistakes.has(v.id)) {
         recordMistakeWord(v.id);
       } else {
@@ -551,7 +556,7 @@ const PracticePage = () => {
     try {
       setSyncing(true);
       await Promise.all(
-        vocabList.map((v) => reviewVocabulary(v.id, !finalMistakes.has(v.id)))
+        activeWords.map((v) => reviewVocabulary(v.id, !finalMistakes.has(v.id)))
       );
       await recordStudySession();
     } catch (err) {
@@ -570,7 +575,8 @@ const PracticePage = () => {
       playFeedbackSound(isCorrect);
     }
     if (currentExercise.type === 'type_word') {
-      setTimeout(() => playAudio(currentExercise.vocab.word), 220);
+      if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
+      audioTimerRef.current = setTimeout(() => playAudio(currentExercise.vocab.word), 220);
     }
 
     const updatedMistakes = new Set(mistakes);
@@ -822,8 +828,18 @@ const PracticePage = () => {
             </p>
 
             <div className="flex flex-col gap-2.5 w-full max-w-[300px]">
-              {mistakes.size > 0 && !isMistakesMode && (
-                <DuoButton variant="danger" onClick={() => navigate('/practice?mode=mistakes')}>
+              {mistakes.size > 0 && (
+                <DuoButton
+                  variant="danger"
+                  onClick={() => {
+                    if (isMistakesMode) {
+                      const remaining = vocabList.filter((v) => mistakes.has(v.id));
+                      startSession(remaining, allVocabs, true);
+                    } else {
+                      navigate('/practice?mode=mistakes');
+                    }
+                  }}
+                >
                   Ôn lại {mistakes.size} từ vừa sai
                 </DuoButton>
               )}

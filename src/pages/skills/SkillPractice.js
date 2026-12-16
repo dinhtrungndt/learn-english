@@ -399,6 +399,7 @@ const SkillPracticePage = () => {
   const [feedback, setFeedback] = useState(null);
 
   const timerRef = useRef(null);
+  const audioTimerRef = useRef(null);
   const allVocabsRef = useRef([]);
   const writeInputRef = useRef(null);
 
@@ -413,6 +414,7 @@ const SkillPracticePage = () => {
     loadVocabs();
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
       stopAudio();
     };
   }, [skillId, categoryId, isMistakesMode]);
@@ -485,7 +487,8 @@ const SkillPracticePage = () => {
     playFeedbackSound(isCorrect);
 
     if (skillId === 'writing') {
-      setTimeout(() => playAudio(currentVocab.word), 220);
+      if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
+      audioTimerRef.current = setTimeout(() => playAudio(currentVocab.word), 220);
     }
 
     if (isCorrect) {

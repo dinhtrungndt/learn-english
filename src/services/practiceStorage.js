@@ -270,3 +270,17 @@ export const removeSkillMistake = (skillId, vocabId) => {
     saveSkillMistakeMap(skillId, map);
   }
 };
+
+export const purgeWordFromStorage = (vocabId) => {
+  if (!vocabId) return;
+  removeMistakeWord(vocabId);
+  ['reading', 'writing', 'listening', 'speaking'].forEach((skill) => {
+    removeSkillMistake(skill, vocabId);
+  });
+  try {
+    const recent = getRecentWordIds().filter((id) => id !== vocabId);
+    localStorage.setItem(RECENT_WORDS_KEY, JSON.stringify(recent));
+  } catch {
+    // ignore
+  }
+};
