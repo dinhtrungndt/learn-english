@@ -1,3 +1,5 @@
+import { syncSetItem } from './syncService';
+
 const QUESTS_KEY = 'zen_daily_quests_v1';
 
 const getTodayDateString = () => {
@@ -29,7 +31,7 @@ export const getDailyQuests = () => {
 };
 
 const saveDailyQuests = (quests) => {
-  localStorage.setItem(QUESTS_KEY, JSON.stringify(quests));
+  syncSetItem(QUESTS_KEY, JSON.stringify(quests));
 };
 
 export const addQuestProgress = (type, amount = 1) => {

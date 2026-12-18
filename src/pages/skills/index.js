@@ -118,6 +118,7 @@ const SkillsPage = () => {
   const [categories, setCategories] = useState([]);
   const [vocabs, setVocabs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [syncTick, setSyncTick] = useState(0);
 
   useEffect(() => {
     Promise.all([getCategories(), getAllVocabularies()])
@@ -132,13 +133,20 @@ const SkillsPage = () => {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
+
+    const handleSynced = () => {
+      setSyncTick((t) => t + 1);
+      getCategories().then((cats) => setCategories(cats || [])).catch(() => {});
+    };
+    window.addEventListener('le-state-synced', handleSynced);
+    return () => window.removeEventListener('le-state-synced', handleSynced);
   }, []);
 
   useEffect(() => {
     if (selectedSkill) {
       setHistoryList(getSkillSelectionHistory(selectedSkill.id));
     }
-  }, [selectedSkill]);
+  }, [selectedSkill, syncTick]);
 
   const countByCategory = useMemo(() => {
     const map = new Map();
@@ -154,7 +162,7 @@ const SkillsPage = () => {
   const skillMistakeIdSet = useMemo(() => {
     if (!selectedSkill) return new Set();
     return new Set(getSkillMistakeIds(selectedSkill.id));
-  }, [selectedSkill]);
+  }, [selectedSkill, syncTick]);
 
   const mistakeCount = useMemo(() => {
     if (skillMistakeIdSet.size === 0 || vocabs.length === 0) return 0;

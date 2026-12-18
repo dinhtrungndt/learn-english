@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { syncSetItem } from './syncService';
 
 const CATEGORY_ORDER_KEY = 'le_category_order_v1';
 
@@ -13,11 +14,7 @@ export const getCategoryOrder = () => {
 };
 
 export const saveCategoryOrder = (ids) => {
-  try {
-    localStorage.setItem(CATEGORY_ORDER_KEY, JSON.stringify(ids));
-  } catch {
-    // ignore storage quota errors
-  }
+  syncSetItem(CATEGORY_ORDER_KEY, JSON.stringify(ids));
 };
 
 export const sortCategoriesBySavedOrder = (categories) => {

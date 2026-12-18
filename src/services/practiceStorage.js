@@ -1,3 +1,5 @@
+import { syncRemoveItem, syncSetItem } from './syncService';
+
 const SESSION_PREFIX = 'le_practice_session_v1_';
 const MISTAKES_KEY = 'le_mistake_words_v1';
 
@@ -8,7 +10,7 @@ const getSessionKey = (categoryId) =>
 
 export const savePracticeSession = (categoryId, session) => {
   try {
-    localStorage.setItem(
+    syncSetItem(
       getSessionKey(categoryId),
       JSON.stringify({
         ...session,
@@ -42,7 +44,7 @@ export const loadPracticeSession = (categoryId) => {
 
 export const clearPracticeSession = (categoryId) => {
   try {
-    localStorage.removeItem(getSessionKey(categoryId));
+    syncRemoveItem(getSessionKey(categoryId));
   } catch {
     // ignore
   }
@@ -61,7 +63,7 @@ export const getMistakeMap = () => {
 
 const saveMistakeMap = (map) => {
   try {
-    localStorage.setItem(MISTAKES_KEY, JSON.stringify(map));
+    syncSetItem(MISTAKES_KEY, JSON.stringify(map));
   } catch {
     // ignore
   }
@@ -111,7 +113,7 @@ export const recordRecentWord = (vocabId) => {
   const current = getRecentWordIds();
   if (!current.includes(vocabId)) {
     try {
-      localStorage.setItem(RECENT_WORDS_KEY, JSON.stringify([...current, vocabId]));
+      syncSetItem(RECENT_WORDS_KEY, JSON.stringify([...current, vocabId]));
     } catch {
       // ignore
     }
@@ -120,7 +122,7 @@ export const recordRecentWord = (vocabId) => {
 
 export const clearRecentWords = () => {
   try {
-    localStorage.removeItem(RECENT_WORDS_KEY);
+    syncRemoveItem(RECENT_WORDS_KEY);
   } catch {
     // ignore
   }
@@ -135,7 +137,7 @@ const getTestSessionKey = (categoryId) =>
 
 export const saveTestSession = (categoryId, session) => {
   try {
-    localStorage.setItem(
+    syncSetItem(
       getTestSessionKey(categoryId),
       JSON.stringify({
         ...session,
@@ -169,7 +171,7 @@ export const loadTestSession = (categoryId) => {
 
 export const clearTestSession = (categoryId) => {
   try {
-    localStorage.removeItem(getTestSessionKey(categoryId));
+    syncRemoveItem(getTestSessionKey(categoryId));
   } catch {
     // ignore
   }
@@ -184,7 +186,7 @@ const getCramSessionKey = (key) =>
 
 export const saveCramSession = (key, session) => {
   try {
-    localStorage.setItem(
+    syncSetItem(
       getCramSessionKey(key),
       JSON.stringify({
         ...session,
@@ -218,7 +220,7 @@ export const loadCramSession = (key) => {
 
 export const clearCramSession = (key) => {
   try {
-    localStorage.removeItem(getCramSessionKey(key));
+    syncRemoveItem(getCramSessionKey(key));
   } catch {
     // ignore
   }
@@ -242,7 +244,7 @@ export const getSkillMistakeMap = (skillId) => {
 
 const saveSkillMistakeMap = (skillId, map) => {
   try {
-    localStorage.setItem(getSkillMistakeKey(skillId), JSON.stringify(map));
+    syncSetItem(getSkillMistakeKey(skillId), JSON.stringify(map));
   } catch {
     // ignore
   }
@@ -279,7 +281,7 @@ export const purgeWordFromStorage = (vocabId) => {
   });
   try {
     const recent = getRecentWordIds().filter((id) => id !== vocabId);
-    localStorage.setItem(RECENT_WORDS_KEY, JSON.stringify(recent));
+    syncSetItem(RECENT_WORDS_KEY, JSON.stringify(recent));
   } catch {
     // ignore
   }
@@ -291,7 +293,7 @@ const SKILL_CUSTOM_PREFIX = 'le_skill_custom_words_v1_';
 
 export const saveSkillCustomWordIds = (skillId, ids) => {
   try {
-    localStorage.setItem(
+    syncSetItem(
       `${SKILL_CUSTOM_PREFIX}${skillId || 'reading'}`,
       JSON.stringify(ids)
     );
@@ -335,7 +337,7 @@ export const getSkillSelectionHistory = (skillId) => {
 
 const saveSkillSelectionHistory = (skillId, list) => {
   try {
-    localStorage.setItem(
+    syncSetItem(
       `${SKILL_HISTORY_PREFIX}${skillId || 'reading'}`,
       JSON.stringify(list.slice(0, 50))
     );
@@ -368,9 +370,9 @@ export const deleteSkillSelectionHistory = (skillId, batchId) => {
 export const setActiveSkillBatchId = (skillId, batchId) => {
   try {
     if (batchId) {
-      localStorage.setItem(`${SKILL_ACTIVE_BATCH_PREFIX}${skillId || 'reading'}`, batchId);
+      syncSetItem(`${SKILL_ACTIVE_BATCH_PREFIX}${skillId || 'reading'}`, batchId);
     } else {
-      localStorage.removeItem(`${SKILL_ACTIVE_BATCH_PREFIX}${skillId || 'reading'}`);
+      syncRemoveItem(`${SKILL_ACTIVE_BATCH_PREFIX}${skillId || 'reading'}`);
     }
   } catch {
     // ignore

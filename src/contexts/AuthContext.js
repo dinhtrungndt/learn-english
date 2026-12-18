@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { getCurrentUser, getUserProfile, logout as authLogout, login as authLogin, register as authRegister } from '../services/authService';
+import { clearSyncedLocalState, hydrateUserStateFromServer } from '../services/syncService';
 
 const AuthContext = createContext();
 
@@ -16,6 +17,7 @@ export const AuthProvider = ({ children }) => {
           try {
             const currentUser = await getUserProfile();
             setUser(prev => ({ ...prev, ...currentUser }));
+            await hydrateUserStateFromServer({ force: true });
           } catch (profileError) {
             console.warn('Session expired or invalid token');
             handleLogout();
@@ -40,6 +42,7 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (username, password) => {
     const data = await authLogin(username, password);
+    await hydrateUserStateFromServer({ force: true });
     setUser(data);
     return data;
   };
@@ -50,6 +53,7 @@ export const AuthProvider = ({ children }) => {
 
   const handleLogout = () => {
     authLogout();
+    clearSyncedLocalState();
     setUser(null);
   };
 

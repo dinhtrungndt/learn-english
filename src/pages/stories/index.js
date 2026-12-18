@@ -269,6 +269,9 @@ const StoriesPage = () => {
 
   useEffect(() => {
     refresh();
+    const handleSynced = () => refresh();
+    window.addEventListener('le-state-synced', handleSynced);
+    return () => window.removeEventListener('le-state-synced', handleSynced);
   }, []);
 
   const filtered = stories.filter((s) => {

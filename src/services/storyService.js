@@ -1,4 +1,5 @@
 import { translateEnToVi } from '../utils/translate';
+import { syncSetItem } from './syncService';
 
 const CUSTOM_STORIES_KEY = 'le_custom_stories_v1';
 const WORD_LOOKUP_CACHE_KEY = 'le_story_word_lookup_v1';
@@ -114,11 +115,7 @@ export const getCustomStories = () => {
 };
 
 const saveCustomStories = (list) => {
-  try {
-    localStorage.setItem(CUSTOM_STORIES_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage quota errors
-  }
+  syncSetItem(CUSTOM_STORIES_KEY, JSON.stringify(list));
 };
 
 export const getAllStories = () => {

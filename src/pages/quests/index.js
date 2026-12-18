@@ -168,6 +168,9 @@ const QuestsPage = () => {
 
   useEffect(() => {
     setQuests(getDailyQuests());
+    const handleSynced = () => setQuests(getDailyQuests());
+    window.addEventListener('le-state-synced', handleSynced);
+    return () => window.removeEventListener('le-state-synced', handleSynced);
   }, []);
 
   const handleClaim = async (type) => {

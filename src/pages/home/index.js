@@ -696,6 +696,7 @@ const HomePage = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [showCategories, setShowCategories] = useState(false);
   const [resumeInfo, setResumeInfo] = useState(null);
+  const [, setSyncTick] = useState(0);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -703,17 +704,29 @@ const HomePage = () => {
   };
 
   useEffect(() => {
+    const syncLocalViews = () => {
+      const saved = loadPracticeSession('all');
+      if (saved && saved.currentIndex > 0 && saved.currentIndex < saved.exercises.length) {
+        setResumeInfo({
+          current: saved.currentIndex + 1,
+          total: saved.exercises.length,
+        });
+      } else {
+        setResumeInfo(null);
+      }
+      setSyncTick((t) => t + 1);
+    };
+
     fetchVocabs();
     getCategories().then(setCategories).catch(() => {});
-    const saved = loadPracticeSession('all');
-    if (saved && saved.currentIndex > 0 && saved.currentIndex < saved.exercises.length) {
-      setResumeInfo({
-        current: saved.currentIndex + 1,
-        total: saved.exercises.length,
-      });
-    } else {
-      setResumeInfo(null);
-    }
+    syncLocalViews();
+
+    const handleSynced = () => {
+      syncLocalViews();
+      getCategories().then(setCategories).catch(() => {});
+    };
+    window.addEventListener('le-state-synced', handleSynced);
+    return () => window.removeEventListener('le-state-synced', handleSynced);
   }, []);
 
   const fetchVocabs = async () => {
