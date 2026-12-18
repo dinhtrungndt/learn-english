@@ -211,11 +211,6 @@ const TypeExercise = ({ vocab, feedback, onSubmit }) => {
         <div className="text-[24px] md:text-[26px] font-black text-[#3C3C3C]">
           {vocab.meaning}
         </div>
-        {vocab.example && (
-          <div className="text-[14px] text-[#4A4A4A] italic mt-2">
-            "{vocab.example}"
-          </div>
-        )}
       </div>
 
       <form onSubmit={handleSubmit} className="w-full flex flex-col gap-3.5">

@@ -635,11 +635,6 @@ const CramDrill = ({ vocabList, isRecentMode, sessionKey = 'cram', titleLabel })
               <div className="text-[24px] md:text-[26px] font-black text-[#3C3C3C]">
                 {vocab.meaning}
               </div>
-              {vocab.example && (
-                <div className="text-[14px] text-[#525252] italic mt-2">
-                  "{vocab.example}"
-                </div>
-              )}
             </div>
           </div>
         )}

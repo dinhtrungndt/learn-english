@@ -735,11 +735,6 @@ const SkillPracticePage = () => {
               <div className="text-[24px] font-black text-[#3C3C3C]">
                 {currentVocab.meaning}
               </div>
-              {currentVocab.example && (
-                <div className="text-[13px] text-[#525252] italic mt-2">
-                  Gợi ý: "{currentVocab.example}"
-                </div>
-              )}
             </div>
 
             <form
