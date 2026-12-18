@@ -105,7 +105,6 @@ const AddWordPage = () => {
       setWord('');
       setMeaning('');
       setExample('');
-      setCategoryId('');
       setTimeout(() => wordInputRef.current?.focus(), 40);
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setSuccess(false), 2600);
