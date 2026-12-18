@@ -4,6 +4,7 @@ import DuoButton from '../../components/ui/DuoButton';
 import { createCategory, getCategories } from '../../services/categoryService';
 import { getRecentWordIds, recordRecentWord } from '../../services/practiceStorage';
 import { addVocabulary } from '../../services/vocabService';
+import { translateEnToVi } from '../../utils/translate';
 
 const Spinner = ({ className = 'border-[#8E3CC0]' }) => (
   <span
@@ -47,38 +48,30 @@ const AddWordPage = () => {
     try {
       const target = word.trim().toLowerCase();
 
-      try {
-        const res = await fetch(
-          `https://api.mymemory.translated.net/get?q=${encodeURIComponent(target)}&langpair=en|vi`
-        );
-        const data = await res.json();
-        if (data?.responseData?.translatedText) {
-          setMeaning(data.responseData.translatedText.toLowerCase());
-        }
-      } catch {
-        // silent fallback
+      const [viMeaning, dictRes] = await Promise.allSettled([
+        translateEnToVi(target),
+        fetch(
+          `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(target)}`
+        ).then((r) => (r.ok ? r.json() : null)),
+      ]);
+
+      if (viMeaning.status === 'fulfilled' && viMeaning.value) {
+        setMeaning(viMeaning.value);
       }
 
-      try {
-        const res = await fetch(
-          `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(target)}`
-        );
-        if (res.ok) {
-          const data = await res.json();
-          let found = false;
-          for (const m of data[0]?.meanings || []) {
-            for (const d of m.definitions || []) {
-              if (d.example) {
-                setExample(d.example.charAt(0).toUpperCase() + d.example.slice(1));
-                found = true;
-                break;
-              }
+      if (dictRes.status === 'fulfilled' && Array.isArray(dictRes.value)) {
+        const data = dictRes.value;
+        let found = false;
+        for (const m of data[0]?.meanings || []) {
+          for (const d of m.definitions || []) {
+            if (d.example) {
+              setExample(d.example.charAt(0).toUpperCase() + d.example.slice(1));
+              found = true;
+              break;
             }
-            if (found) break;
           }
+          if (found) break;
         }
-      } catch {
-        // silent fallback
       }
     } catch {
       setError('Lỗi khi tra cứu tự động. Vui lòng tự nhập.');

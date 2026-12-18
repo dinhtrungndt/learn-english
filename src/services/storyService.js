@@ -1,3 +1,5 @@
+import { translateEnToVi } from '../utils/translate';
+
 const CUSTOM_STORIES_KEY = 'le_custom_stories_v1';
 const WORD_LOOKUP_CACHE_KEY = 'le_story_word_lookup_v1';
 
@@ -225,16 +227,14 @@ export const lookupEnglishWord = async (rawWord) => {
   };
 
   const [viRes, dictRes] = await Promise.allSettled([
-    fetch(
-      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(key)}&langpair=en|vi`
-    ).then((r) => (r.ok ? r.json() : null)),
+    translateEnToVi(key),
     fetch(
       `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`
     ).then((r) => (r.ok ? r.json() : null)),
   ]);
 
-  if (viRes.status === 'fulfilled' && viRes.value?.responseData?.translatedText) {
-    result.meaningVi = viRes.value.responseData.translatedText.trim().toLowerCase();
+  if (viRes.status === 'fulfilled' && viRes.value) {
+    result.meaningVi = viRes.value;
   }
 
   if (dictRes.status === 'fulfilled' && Array.isArray(dictRes.value) && dictRes.value[0]) {
