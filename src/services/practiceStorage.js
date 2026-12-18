@@ -309,3 +309,103 @@ export const getSkillCustomWordIds = (skillId) => {
     return [];
   }
 };
+
+/* ─── Dated Custom Selection History for 4 Skills ─── */
+
+const SKILL_HISTORY_PREFIX = 'le_skill_history_v1_';
+const SKILL_ACTIVE_BATCH_PREFIX = 'le_skill_active_batch_v1_';
+
+const getTodayIsoDate = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+export const getSkillSelectionHistory = (skillId) => {
+  try {
+    const raw = localStorage.getItem(`${SKILL_HISTORY_PREFIX}${skillId || 'reading'}`);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveSkillSelectionHistory = (skillId, list) => {
+  try {
+    localStorage.setItem(
+      `${SKILL_HISTORY_PREFIX}${skillId || 'reading'}`,
+      JSON.stringify(list.slice(0, 50))
+    );
+  } catch {
+    // ignore
+  }
+};
+
+export const addSkillSelectionHistory = (skillId, { label, wordIds }) => {
+  if (!Array.isArray(wordIds) || wordIds.length === 0) return null;
+  const entry = {
+    id: `batch-${Date.now()}`,
+    date: getTodayIsoDate(),
+    createdAt: Date.now(),
+    label: label || `Bộ từ (${wordIds.length} từ)`,
+    wordIds,
+    wrongIds: [],
+  };
+  const current = getSkillSelectionHistory(skillId);
+  saveSkillSelectionHistory(skillId, [entry, ...current]);
+  setActiveSkillBatchId(skillId, entry.id);
+  return entry;
+};
+
+export const deleteSkillSelectionHistory = (skillId, batchId) => {
+  const next = getSkillSelectionHistory(skillId).filter((b) => b.id !== batchId);
+  saveSkillSelectionHistory(skillId, next);
+};
+
+export const setActiveSkillBatchId = (skillId, batchId) => {
+  try {
+    if (batchId) {
+      localStorage.setItem(`${SKILL_ACTIVE_BATCH_PREFIX}${skillId || 'reading'}`, batchId);
+    } else {
+      localStorage.removeItem(`${SKILL_ACTIVE_BATCH_PREFIX}${skillId || 'reading'}`);
+    }
+  } catch {
+    // ignore
+  }
+};
+
+export const getActiveSkillBatchId = (skillId) => {
+  try {
+    return localStorage.getItem(`${SKILL_ACTIVE_BATCH_PREFIX}${skillId || 'reading'}`);
+  } catch {
+    return null;
+  }
+};
+
+export const recordBatchMistake = (skillId, batchId, vocabId) => {
+  if (!skillId || !batchId || !vocabId) return;
+  const list = getSkillSelectionHistory(skillId);
+  const next = list.map((b) => {
+    if (b.id !== batchId) return b;
+    const wrongSet = new Set(Array.isArray(b.wrongIds) ? b.wrongIds : []);
+    wrongSet.add(vocabId);
+    return { ...b, wrongIds: Array.from(wrongSet) };
+  });
+  saveSkillSelectionHistory(skillId, next);
+};
+
+export const removeBatchMistake = (skillId, batchId, vocabId) => {
+  if (!skillId || !batchId || !vocabId) return;
+  const list = getSkillSelectionHistory(skillId);
+  const next = list.map((b) => {
+    if (b.id !== batchId) return b;
+    return {
+      ...b,
+      wrongIds: (Array.isArray(b.wrongIds) ? b.wrongIds : []).filter((id) => id !== vocabId),
+    };
+  });
+  saveSkillSelectionHistory(skillId, next);
+};

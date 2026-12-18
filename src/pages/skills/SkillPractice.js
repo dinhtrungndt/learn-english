@@ -3,9 +3,12 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { recordStudySession } from '../../services/authService';
 import {
+  getActiveSkillBatchId,
   getSkillCustomWordIds,
   getSkillMistakeIds,
+  recordBatchMistake,
   recordSkillMistake,
+  removeBatchMistake,
   removeSkillMistake,
 } from '../../services/practiceStorage';
 import { getAllVocabularies, matchCategory } from '../../services/vocabService';
@@ -498,13 +501,21 @@ const SkillPracticePage = () => {
       audioTimerRef.current = setTimeout(() => playAudio(currentVocab.word), 220);
     }
 
+    const activeBatchId = isCustomMode ? getActiveSkillBatchId(skillId) : null;
+
     if (isCorrect) {
       setScore((s) => s + 1);
       if (isMistakesMode) {
         removeSkillMistake(skillId, currentVocab.id);
       }
+      if (activeBatchId) {
+        removeBatchMistake(skillId, activeBatchId, currentVocab.id);
+      }
     } else {
       recordSkillMistake(skillId, currentVocab.id);
+      if (activeBatchId) {
+        recordBatchMistake(skillId, activeBatchId, currentVocab.id);
+      }
       setMistakes((prev) => [...prev, currentVocab]);
     }
 
@@ -586,7 +597,7 @@ const SkillPracticePage = () => {
             <DuoButton
               variant="danger"
               onClick={() => {
-                if (isMistakesMode) {
+                if (isMistakesMode || isCustomMode) {
                   startSession(uniqueMistakes, allVocabs);
                 } else {
                   navigate(`/skills/practice?skill=${skillId}&mode=mistakes`);
