@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { getCategories } from '../../services/categoryService';
-import { getSkillMistakeIds } from '../../services/practiceStorage';
-import { getAllVocabularies } from '../../services/vocabService';
+import {
+  getSkillMistakeIds,
+  saveSkillCustomWordIds,
+} from '../../services/practiceStorage';
+import { getAllVocabularies, matchCategory } from '../../services/vocabService';
 
 export const SKILLS = [
   {
@@ -77,6 +80,10 @@ export const SKILLS = [
 const SkillsPage = () => {
   const navigate = useNavigate();
   const [selectedSkill, setSelectedSkill] = useState(null);
+  const [pickMode, setPickMode] = useState('category'); // 'category' | 'custom'
+  const [customCatFilter, setCustomCatFilter] = useState('all');
+  const [customSearch, setCustomSearch] = useState('');
+  const [selectedWordIds, setSelectedWordIds] = useState(new Set());
   const [categories, setCategories] = useState([]);
   const [vocabs, setVocabs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -105,11 +112,47 @@ const SkillsPage = () => {
     const params = new URLSearchParams({ skill: selectedSkill.id });
     if (categoryId === '__mistakes__') {
       params.set('mode', 'mistakes');
+    } else if (categoryId === '__custom__') {
+      const ids = Array.from(selectedWordIds);
+      if (ids.length === 0) return;
+      saveSkillCustomWordIds(selectedSkill.id, ids);
+      params.set('mode', 'custom');
     } else if (categoryId && categoryId !== 'all') {
       params.set('category', categoryId);
     }
     navigate(`/skills/practice?${params.toString()}`);
   };
+
+  const filteredCustomVocabs = useMemo(() => {
+    const q = customSearch.trim().toLowerCase();
+    return vocabs.filter((v) => {
+      const catOk = matchCategory(v, customCatFilter);
+      const qOk =
+        !q ||
+        v.word?.toLowerCase().includes(q) ||
+        v.meaning?.toLowerCase().includes(q);
+      return catOk && qOk;
+    });
+  }, [vocabs, customCatFilter, customSearch]);
+
+  const toggleWordId = (id) => {
+    setSelectedWordIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllVisible = () => {
+    setSelectedWordIds((prev) => {
+      const next = new Set(prev);
+      filteredCustomVocabs.forEach((v) => next.add(v.id));
+      return next;
+    });
+  };
+
+  const clearSelection = () => setSelectedWordIds(new Set());
 
   const mistakeCount = useMemo(() => {
     if (!selectedSkill || vocabs.length === 0) return 0;
@@ -231,86 +274,215 @@ const SkillsPage = () => {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {/* Mistake words option */}
-              {mistakeCount > 0 && (
+            <>
+              {/* Switch: Theo thư mục vs Chọn từ cụ thể */}
+              <div className="flex items-center gap-2 border-b border-[#EEEEEE] pb-3">
                 <button
                   type="button"
-                  onClick={() => startSkillPractice('__mistakes__')}
-                  className="text-left p-4 rounded-2xl border-2 border-[#C62828]/40 hover:border-[#C62828] bg-[#FFF0F0] transition-all flex items-center justify-between gap-3"
+                  onClick={() => setPickMode('category')}
+                  className={`px-3.5 py-2 rounded-xl text-[13px] font-extrabold transition-colors ${
+                    pickMode === 'category'
+                      ? `text-white ${selectedSkill.btnClass}`
+                      : 'bg-[#F5F5F5] text-[#4A4A4A] hover:bg-[#EAEAEA]'
+                  }`}
                 >
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-black text-[#B71C1C]">
-                      Từ hay sai
-                    </div>
-                    <div className="text-[12px] font-bold text-[#B71C1C]/90 tabular-nums mt-0.5">
-                      {mistakeCount} từ cần luyện lại
-                    </div>
-                  </div>
-                  <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#C62828] text-white text-[12px] font-extrabold">
-                    Ôn ngay
-                  </span>
+                  Theo thư mục
                 </button>
-              )}
-
-              {/* All vocabularies */}
-              <button
-                type="button"
-                onClick={() => startSkillPractice('all')}
-                className="text-left p-4 rounded-2xl border-2 border-[#E5E5E5] hover:border-[#006BB3] bg-[#F7F7F7] hover:bg-[#E8F6FD]/60 transition-all flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="text-[15px] font-black text-[#3C3C3C]">
-                    Tất cả từ vựng
-                  </div>
-                  <div className="text-[12px] font-bold text-[#525252] tabular-nums mt-0.5">
-                    {vocabs.length} từ
-                  </div>
-                </div>
-                <span
-                  className={`shrink-0 px-3 py-1.5 rounded-xl text-white text-[12px] font-extrabold ${selectedSkill.btnClass}`}
+                <button
+                  type="button"
+                  onClick={() => setPickMode('custom')}
+                  className={`px-3.5 py-2 rounded-xl text-[13px] font-extrabold transition-colors ${
+                    pickMode === 'custom'
+                      ? `text-white ${selectedSkill.btnClass}`
+                      : 'bg-[#F5F5F5] text-[#4A4A4A] hover:bg-[#EAEAEA]'
+                  }`}
                 >
-                  Bắt đầu
-                </span>
-              </button>
+                  Chọn từ cụ thể {selectedWordIds.size > 0 ? `(${selectedWordIds.size})` : ''}
+                </button>
+              </div>
 
-              {/* Each category */}
-              {categories.map((cat) => {
-                const count = countByCategory.get(String(cat.id).toLowerCase()) || 0;
-                const isEmpty = count === 0;
-                return (
+              {pickMode === 'category' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {/* Mistake words option */}
+                  {mistakeCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => startSkillPractice('__mistakes__')}
+                      className="text-left p-4 rounded-2xl border-2 border-[#C62828]/40 hover:border-[#C62828] bg-[#FFF0F0] transition-all flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[15px] font-black text-[#B71C1C]">
+                          Từ hay sai
+                        </div>
+                        <div className="text-[12px] font-bold text-[#B71C1C]/90 tabular-nums mt-0.5">
+                          {mistakeCount} từ cần luyện lại
+                        </div>
+                      </div>
+                      <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#C62828] text-white text-[12px] font-extrabold">
+                        Ôn ngay
+                      </span>
+                    </button>
+                  )}
+
+                  {/* All vocabularies */}
                   <button
-                    key={cat.id}
                     type="button"
-                    disabled={isEmpty}
-                    onClick={() => startSkillPractice(cat.id)}
-                    className={`text-left p-4 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 ${
-                      isEmpty
-                        ? 'border-[#EEEEEE] bg-[#FAFAFA] opacity-55 cursor-not-allowed'
-                        : 'border-[#E5E5E5] hover:border-[#006BB3] bg-white hover:bg-[#E8F6FD]/50'
-                    }`}
+                    onClick={() => startSkillPractice('all')}
+                    className="text-left p-4 rounded-2xl border-2 border-[#E5E5E5] hover:border-[#006BB3] bg-[#F7F7F7] hover:bg-[#E8F6FD]/60 transition-all flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <div className="text-[15px] font-black text-[#3C3C3C] truncate">
-                        {cat.name}
+                      <div className="text-[15px] font-black text-[#3C3C3C]">
+                        Tất cả từ vựng
                       </div>
                       <div className="text-[12px] font-bold text-[#525252] tabular-nums mt-0.5">
-                        {count} từ
+                        {vocabs.length} từ
                       </div>
                     </div>
                     <span
-                      className={`shrink-0 px-3 py-1.5 rounded-xl text-[12px] font-extrabold ${
-                        isEmpty
-                          ? 'bg-[#E5E5E5] text-[#525252]'
-                          : `text-white ${selectedSkill.btnClass}`
-                      }`}
+                      className={`shrink-0 px-3 py-1.5 rounded-xl text-white text-[12px] font-extrabold ${selectedSkill.btnClass}`}
                     >
-                      {isEmpty ? 'Trống' : 'Học'}
+                      Bắt đầu
                     </span>
                   </button>
-                );
-              })}
-            </div>
+
+                  {/* Each category */}
+                  {categories.map((cat) => {
+                    const count = countByCategory.get(String(cat.id).toLowerCase()) || 0;
+                    const isEmpty = count === 0;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        disabled={isEmpty}
+                        onClick={() => startSkillPractice(cat.id)}
+                        className={`text-left p-4 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 ${
+                          isEmpty
+                            ? 'border-[#EEEEEE] bg-[#FAFAFA] opacity-55 cursor-not-allowed'
+                            : 'border-[#E5E5E5] hover:border-[#006BB3] bg-white hover:bg-[#E8F6FD]/50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[15px] font-black text-[#3C3C3C] truncate">
+                            {cat.name}
+                          </div>
+                          <div className="text-[12px] font-bold text-[#525252] tabular-nums mt-0.5">
+                            {count} từ
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 px-3 py-1.5 rounded-xl text-[12px] font-extrabold ${
+                            isEmpty
+                              ? 'bg-[#E5E5E5] text-[#525252]'
+                              : `text-white ${selectedSkill.btnClass}`
+                          }`}
+                        >
+                          {isEmpty ? 'Trống' : 'Học'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {/* Search + Category filter */}
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="search"
+                      value={customSearch}
+                      onChange={(e) => setCustomSearch(e.target.value)}
+                      placeholder="Tìm từ hoặc nghĩa..."
+                      className="app-input h-[42px] flex-1 bg-white"
+                    />
+                    <select
+                      value={customCatFilter}
+                      onChange={(e) => setCustomCatFilter(e.target.value)}
+                      className="app-input h-[42px] sm:w-[200px] bg-white cursor-pointer"
+                    >
+                      <option value="all">Tất cả thư mục</option>
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Quick select controls */}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[13px] font-bold text-[#525252] tabular-nums">
+                      Đã chọn <strong className="text-[#3C3C3C]">{selectedWordIds.size}</strong> / {vocabs.length} từ
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={selectAllVisible}
+                        className="text-[12px] font-extrabold text-[#005E9E] hover:underline"
+                      >
+                        Chọn tất cả ({filteredCustomVocabs.length})
+                      </button>
+                      {selectedWordIds.size > 0 && (
+                        <button
+                          type="button"
+                          onClick={clearSelection}
+                          className="text-[12px] font-extrabold text-[#B71C1C] hover:underline"
+                        >
+                          Bỏ chọn hết
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Selectable word list */}
+                  <div className="max-h-[340px] overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pr-0.5">
+                    {filteredCustomVocabs.map((v) => {
+                      const checked = selectedWordIds.has(v.id);
+                      return (
+                        <label
+                          key={v.id}
+                          className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-colors select-none ${
+                            checked
+                              ? 'bg-[#E8F6FD]/70 border-[#006BB3]'
+                              : 'bg-white border-[#E5E5E5] hover:border-[#CFCFCF]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleWordId(v.id)}
+                            className="w-4 h-4 accent-[#006BB3] shrink-0 cursor-pointer"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[14px] font-black text-[#3C3C3C] truncate">
+                              {v.word}
+                            </div>
+                            <div className="text-[12px] font-semibold text-[#525252] truncate">
+                              {v.meaning}
+                            </div>
+                          </div>
+                          <span className="text-[12px] font-bold text-[#005E9E] bg-[#E8F6FD] px-2 py-0.5 rounded-md shrink-0 tabular-nums">
+                            Cấp {v.level}
+                          </span>
+                        </label>
+                      );
+                    })}
+                    {filteredCustomVocabs.length === 0 && (
+                      <p className="col-span-full text-center text-[13px] font-bold text-[#525252] py-6">
+                        Không có từ nào phù hợp bộ lọc.
+                      </p>
+                    )}
+                  </div>
+
+                  <DuoButton
+                    variant="primary"
+                    disabled={selectedWordIds.size === 0}
+                    onClick={() => startSkillPractice('__custom__')}
+                    className="mt-1"
+                  >
+                    Bắt đầu luyện {selectedSkill.shortName} ({selectedWordIds.size} từ đã chọn)
+                  </DuoButton>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}

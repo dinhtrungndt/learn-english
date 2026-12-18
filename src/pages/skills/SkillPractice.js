@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import DuoButton from '../../components/ui/DuoButton';
 import { recordStudySession } from '../../services/authService';
 import {
+  getSkillCustomWordIds,
   getSkillMistakeIds,
   recordSkillMistake,
   removeSkillMistake,
@@ -379,7 +380,9 @@ const SkillPracticePage = () => {
   const params = new URLSearchParams(location.search);
   const skillId = params.get('skill') || 'reading';
   const categoryId = params.get('category');
-  const isMistakesMode = params.get('mode') === 'mistakes';
+  const mode = params.get('mode');
+  const isMistakesMode = mode === 'mistakes';
+  const isCustomMode = mode === 'custom';
 
   const skillMeta = useMemo(
     () => SKILLS.find((s) => s.id === skillId) || SKILLS[0],
@@ -418,7 +421,7 @@ const SkillPracticePage = () => {
       if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
       stopAudio();
     };
-  }, [skillId, categoryId, isMistakesMode]);
+  }, [skillId, categoryId, mode]);
 
   const loadVocabs = async () => {
     try {
@@ -430,6 +433,9 @@ const SkillPracticePage = () => {
       let filtered = all;
       if (isMistakesMode) {
         const idSet = new Set(getSkillMistakeIds(skillId));
+        filtered = all.filter((v) => idSet.has(v.id));
+      } else if (isCustomMode) {
+        const idSet = new Set(getSkillCustomWordIds(skillId));
         filtered = all.filter((v) => idSet.has(v.id));
       } else if (categoryId) {
         filtered = all.filter((v) => matchCategory(v, categoryId));
@@ -595,6 +601,8 @@ const SkillPracticePage = () => {
             onClick={() => {
               const filtered = isMistakesMode
                 ? allVocabs.filter((v) => new Set(getSkillMistakeIds(skillId)).has(v.id))
+                : isCustomMode
+                ? allVocabs.filter((v) => new Set(getSkillCustomWordIds(skillId)).has(v.id))
                 : categoryId
                 ? allVocabs.filter((v) => matchCategory(v, categoryId))
                 : allVocabs;

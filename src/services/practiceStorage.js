@@ -284,3 +284,28 @@ export const purgeWordFromStorage = (vocabId) => {
     // ignore
   }
 };
+
+/* ─── Custom Selected Words for 4 Skills ─── */
+
+const SKILL_CUSTOM_PREFIX = 'le_skill_custom_words_v1_';
+
+export const saveSkillCustomWordIds = (skillId, ids) => {
+  try {
+    localStorage.setItem(
+      `${SKILL_CUSTOM_PREFIX}${skillId || 'reading'}`,
+      JSON.stringify(ids)
+    );
+  } catch {
+    // ignore
+  }
+};
+
+export const getSkillCustomWordIds = (skillId) => {
+  try {
+    const raw = localStorage.getItem(`${SKILL_CUSTOM_PREFIX}${skillId || 'reading'}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
