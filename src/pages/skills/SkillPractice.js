@@ -477,7 +477,12 @@ const SkillPracticePage = () => {
     if (q[idx + 1]?.word) prefetchAudio(q[idx + 1].word);
     if (q[idx + 2]?.word) prefetchAudio(q[idx + 2].word);
 
-    if (skillId === 'reading' || skillId === 'listening' || skillId === 'speaking') {
+    if (
+      skillId === 'reading' ||
+      skillId === 'writing' ||
+      skillId === 'listening' ||
+      skillId === 'speaking'
+    ) {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => playAudio(vocab.word), 150);
     }
@@ -728,12 +733,13 @@ const SkillPracticePage = () => {
         {skillId === 'writing' && (
           <div className="flex flex-col items-center">
             <p className="text-[15px] font-extrabold text-[#525252] mb-4">
-              Viết lại từ tiếng Anh tương ứng
+              Nghe phát âm và viết lại từ tiếng Anh tương ứng
             </p>
-            <div className="w-full bg-[#F7F7F7] border-2 border-[#E5E5E5] rounded-[18px] p-5 text-center mb-5">
+            <div className="w-full bg-[#F7F7F7] border-2 border-[#E5E5E5] rounded-[18px] p-5 text-center mb-4 flex flex-col items-center gap-3">
               <div className="text-[24px] font-black text-[#3C3C3C]">
                 {currentVocab.meaning}
               </div>
+              <SpeakerRow word={currentVocab.word} />
             </div>
 
             <form
