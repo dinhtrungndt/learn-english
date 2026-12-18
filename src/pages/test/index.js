@@ -9,7 +9,7 @@ import {
   saveTestSession,
 } from '../../services/practiceStorage';
 import { getAllVocabularies, matchCategory } from '../../services/vocabService';
-import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
+import { playAudio, playFeedbackSound, prefetchAudio, stopAudio } from '../../utils/speech';
 import { isTypedWordMatch } from '../../utils/wordMatch';
 
 const SpeakerRow = ({ word }) => (
@@ -133,6 +133,7 @@ const TestPage = () => {
   const setupExercise = (index, exs, all = allVocabsRef.current) => {
     const ex = exs[index];
     if (!ex) return;
+    if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
     stopAudio();
     setTypedAnswer('');
     setFeedback(null);
@@ -149,9 +150,12 @@ const TestPage = () => {
         .slice(0, 3);
       setOptions([ex.vocab, ...distractors].sort(() => 0.5 - Math.random()));
     }
+    if (exs[index + 1]?.vocab?.word) prefetchAudio(exs[index + 1].vocab.word);
+    if (exs[index + 2]?.vocab?.word) prefetchAudio(exs[index + 2].vocab.word);
+
     if (ex.type === 'quiz_en_to_vi' || ex.type === 'quiz_listen') {
       if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 180);
+      timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 150);
     }
   };
 
@@ -270,9 +274,10 @@ const TestPage = () => {
 
     setFeedback(isCorrect ? 'correct' : 'incorrect');
     playFeedbackSound(isCorrect);
-    if (currentExercise.type === 'type_word' || currentExercise.type === 'quiz_vi_to_en') {
+    // Only read correct word aloud when user answered WRONG (never replay when correct so it doesn't overlap next word)
+    if (!isCorrect && (currentExercise.type === 'type_word' || currentExercise.type === 'quiz_vi_to_en')) {
       if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
-      audioTimerRef.current = setTimeout(() => playAudio(currentExercise.vocab.word), 220);
+      audioTimerRef.current = setTimeout(() => playAudio(currentExercise.vocab.word), 200);
     }
 
     const nextScore = isCorrect ? score + 1 : score;
@@ -303,7 +308,7 @@ const TestPage = () => {
         clearTestSession(activeCategory);
         setIsCompleted(true);
       }
-    }, currentExercise.type === 'type_word' || currentExercise.type === 'quiz_vi_to_en' ? (isCorrect ? 1350 : 2200) : (isCorrect ? 950 : 2100));
+    }, isCorrect ? 800 : 2100);
   };
 
   const checkQuizAnswer = (option) => {

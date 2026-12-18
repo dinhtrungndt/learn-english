@@ -1,107 +1,55 @@
 import { API_CONFIG } from '../config';
 
-const DICT_CACHE_KEY = 'le_dict_audio_cache_v1';
-const MAX_CACHE_ENTRIES = 300;
-// Tiny valid silent WAV used once to unlock HTMLAudioElement on user gesture (iOS/Safari/PWA)
-const SILENT_WAV =
-  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+const MAX_BLOB_CACHE = 250;
 
 let activeRequestId = 0;
-let sharedAudio = null;
-let audioUnlocked = false;
+let currentAudio = null;
 let activeFetchController = null;
 let fallbackTimer = null;
 let fallbackVoicesHandler = null;
-let memoryDictCache = null;
 let audioCtx = null;
 
-const getSharedAudio = () => {
-  if (typeof Audio === 'undefined') return null;
-  if (!sharedAudio) {
-    sharedAudio = new Audio();
-    sharedAudio.preload = 'auto';
-    sharedAudio.playsInline = true;
-  }
-  return sharedAudio;
+// In-memory Blob URL cache & in-flight deduplication map
+const blobUrlCache = new Map();
+const inflightFetches = new Map();
+
+const normalizeLang = (lang = 'en-US') =>
+  String(lang || 'en-US').toLowerCase().startsWith('vi') ? 'vi-VN' : 'en-US';
+
+const normalizeSpeed = (speed = 'normal') =>
+  speed === 'slow' || speed === 'fast' ? speed : 'normal';
+
+const makeCacheKey = (text, speed, lang) =>
+  `${text.trim().toLowerCase()}|${normalizeSpeed(speed)}|${normalizeLang(lang)}`;
+
+const buildBackendTtsUrl = (text, speed, lang) => {
+  const base = (API_CONFIG.BASE_URL || '').replace(/\/$/, '');
+  const params = new URLSearchParams({
+    text: text.trim(),
+    lang: normalizeLang(lang),
+    speed: normalizeSpeed(speed),
+  });
+  return `${base}/tts?${params.toString()}`;
 };
 
-/**
- * Unlock HTMLAudioElement + AudioContext on first user interaction so autoplay
- * works reliably after setTimeout / async fetches on Chrome, iOS Safari & PWA.
- */
-const unlockAudio = () => {
-  if (audioUnlocked) return;
-  audioUnlocked = true;
-
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      if (!audioCtx) audioCtx = new AudioCtx();
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
-      }
-    }
-  } catch {
-    // ignore
-  }
-
-  try {
-    const audio = getSharedAudio();
-    if (audio) {
-      audio.src = SILENT_WAV;
-      const p = audio.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => {
-          audio.pause();
-          audio.currentTime = 0;
-        }).catch(() => {
-          audioUnlocked = false;
-        });
-      }
-    }
-  } catch {
-    audioUnlocked = false;
-  }
-};
-
+// Prime Web AudioContext once on first user gesture (never touches active speech Audio)
 if (typeof window !== 'undefined') {
-  const onFirstGesture = () => {
-    unlockAudio();
+  const primeAudioContext = () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+    } catch {
+      // ignore
+    }
   };
-  window.addEventListener('pointerdown', onFirstGesture, { passive: true, capture: true });
-  window.addEventListener('keydown', onFirstGesture, { passive: true, capture: true });
+  window.addEventListener('pointerdown', primeAudioContext, { once: true, passive: true, capture: true });
+  window.addEventListener('keydown', primeAudioContext, { once: true, passive: true, capture: true });
 }
-
-const loadDictCache = () => {
-  if (memoryDictCache) return memoryDictCache;
-  try {
-    const raw = localStorage.getItem(DICT_CACHE_KEY);
-    memoryDictCache = raw ? JSON.parse(raw) : {};
-  } catch {
-    memoryDictCache = {};
-  }
-  return memoryDictCache;
-};
-
-const saveDictCache = (key, value) => {
-  const cache = loadDictCache();
-  cache[key] = value;
-  const keys = Object.keys(cache);
-  if (keys.length > MAX_CACHE_ENTRIES) {
-    delete cache[keys[0]];
-  }
-  try {
-    localStorage.setItem(DICT_CACHE_KEY, JSON.stringify(cache));
-  } catch {
-    // ignore storage quota errors
-  }
-};
-
-const getPlaybackRate = (speed) => {
-  if (speed === 'slow') return 0.65;
-  if (speed === 'fast') return 1.35;
-  return 1.0;
-};
 
 const clearFallbackListeners = () => {
   if (fallbackTimer) {
@@ -122,11 +70,7 @@ const clearFallbackListeners = () => {
   }
 };
 
-/**
- * Immediately stop any active audio, in-flight fetch, fallback timer, or speech synthesis.
- */
-export const stopAudio = () => {
-  activeRequestId += 1;
+const stopCurrentPlaybackOnly = () => {
   clearFallbackListeners();
 
   if (activeFetchController) {
@@ -138,14 +82,16 @@ export const stopAudio = () => {
     activeFetchController = null;
   }
 
-  if (sharedAudio) {
+  if (currentAudio) {
     try {
-      sharedAudio.onended = null;
-      sharedAudio.onerror = null;
-      sharedAudio.pause();
+      currentAudio.onended = null;
+      currentAudio.onerror = null;
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
     } catch {
       // ignore
     }
+    currentAudio = null;
   }
 
   if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -158,7 +104,15 @@ export const stopAudio = () => {
 };
 
 /**
- * Instant, zero-latency feedback sound (no network, never overlaps with speech).
+ * Immediately stop any active speech or in-flight audio request.
+ */
+export const stopAudio = () => {
+  activeRequestId += 1;
+  stopCurrentPlaybackOnly();
+};
+
+/**
+ * Instant, zero-latency feedback sound (no network, never overlaps with voice).
  */
 export const playFeedbackSound = (isCorrect) => {
   try {
@@ -179,48 +133,114 @@ export const playFeedbackSound = (isCorrect) => {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(523.25, now);
       osc.frequency.setValueAtTime(659.25, now + 0.08);
-      gain.gain.setValueAtTime(0.14, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
       osc.start(now);
-      osc.stop(now + 0.3);
+      osc.stop(now + 0.27);
     } else {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(220, now);
-      osc.frequency.exponentialRampToValueAtTime(160, now + 0.18);
-      gain.gain.setValueAtTime(0.12, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.16);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
       osc.start(now);
-      osc.stop(now + 0.26);
+      osc.stop(now + 0.24);
     }
   } catch {
     // ignore
   }
 };
 
-const playAudioUrl = (url, playbackRate = 1.0, requestId) =>
+/**
+ * Download MP3 from backend Neural TTS into a local Blob URL (deduplicated & cached).
+ */
+const fetchTtsBlobUrl = async (text, speed = 'normal', lang = 'en-US', externalSignal) => {
+  const key = makeCacheKey(text, speed, lang);
+  if (blobUrlCache.has(key)) {
+    return blobUrlCache.get(key);
+  }
+
+  if (inflightFetches.has(key)) {
+    return inflightFetches.get(key);
+  }
+
+  const promise = (async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7000);
+
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        clearTimeout(timeout);
+        return null;
+      }
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    try {
+      const url = buildBackendTtsUrl(text, speed, lang);
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return null;
+
+      const blob = await res.blob();
+      if (!blob || blob.size < 100) return null;
+
+      const objectUrl = URL.createObjectURL(blob);
+      if (blobUrlCache.size >= MAX_BLOB_CACHE) {
+        const oldestKey = blobUrlCache.keys().next().value;
+        const oldestUrl = blobUrlCache.get(oldestKey);
+        blobUrlCache.delete(oldestKey);
+        try {
+          URL.revokeObjectURL(oldestUrl);
+        } catch {
+          // ignore
+        }
+      }
+      blobUrlCache.set(key, objectUrl);
+      return objectUrl;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timeout);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+      inflightFetches.delete(key);
+    }
+  })();
+
+  inflightFetches.set(key, promise);
+  return promise;
+};
+
+/**
+ * Silently warm the audio cache for upcoming words so playback starts at 0ms.
+ */
+export const prefetchAudio = (text, speed = 'normal', lang = 'en-US') => {
+  const cleaned = typeof text === 'string' ? text.trim() : '';
+  if (!cleaned) return;
+  const key = makeCacheKey(cleaned, speed, lang);
+  if (blobUrlCache.has(key) || inflightFetches.has(key)) return;
+  fetchTtsBlobUrl(cleaned, speed, lang).catch(() => {});
+};
+
+const playBlobUrl = (blobUrl, requestId) =>
   new Promise((resolve, reject) => {
     if (requestId !== activeRequestId) {
       resolve(false);
       return;
     }
 
-    const audio = getSharedAudio();
-    if (!audio) {
-      reject(new Error('Audio API unavailable'));
-      return;
-    }
+    const audio = new Audio(blobUrl);
+    audio.preload = 'auto';
+    audio.playsInline = true;
+    currentAudio = audio;
 
     let settled = false;
     const cleanup = () => {
       audio.onended = null;
       audio.onerror = null;
-    };
-
-    const fail = (err) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(err || new Error('Audio playback failed'));
+      if (currentAudio === audio) currentAudio = null;
     };
 
     audio.onended = () => {
@@ -229,174 +249,148 @@ const playAudioUrl = (url, playbackRate = 1.0, requestId) =>
       cleanup();
       resolve(true);
     };
-    audio.onerror = () => fail(new Error('Audio element error'));
+
+    audio.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('Blob audio playback error'));
+    };
 
     try {
-      audio.pause();
-      audio.src = url;
-      audio.playbackRate = playbackRate;
-      audio.currentTime = 0;
-
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise.catch(fail);
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.catch((err) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(err);
+        });
       }
     } catch (err) {
-      fail(err);
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(err);
+      }
     }
   });
 
-const isSingleEnglishWord = (text, lang) =>
-  lang.toLowerCase().startsWith('en') && /^[a-zA-Z]+(-[a-zA-Z]+)?$/.test(text.trim());
+const pickBestAmericanVoice = (voices, lang) => {
+  const target = normalizeLang(lang).toLowerCase();
+  const isVi = target.startsWith('vi');
 
-/**
- * Look up cached real dictionary MP3 URL synchronously.
- * If missing, warm the cache in the background without blocking playback.
- */
-const getCachedDictUrlOrPrefetch = (word, lang = 'en-US') => {
-  const normalized = word.trim().toLowerCase();
-  const isUk = lang.toLowerCase().includes('gb');
-  const cacheKey = `${normalized}|${isUk ? 'uk' : 'us'}`;
-  const cache = loadDictCache();
-
-  if (Object.prototype.hasOwnProperty.call(cache, cacheKey)) {
-    return cache[cacheKey]; // string URL or null
+  if (isVi) {
+    const viVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('vi'));
+    return (
+      viVoices.find((v) => /natural|neural|google/i.test(v.name)) ||
+      viVoices[0] ||
+      null
+    );
   }
 
-  // Prefetch silently in background for future plays so current play is instant
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3500);
-  fetch(
-    `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(normalized)}`,
-    { signal: controller.signal }
-  )
-    .then((res) => {
-      clearTimeout(timer);
-      if (!res.ok) {
-        saveDictCache(cacheKey, null);
-        return null;
-      }
-      return res.json();
-    })
-    .then((data) => {
-      if (!data) return;
-      const phonetics = (data[0]?.phonetics || []).filter(
-        (p) => p.audio && p.audio.startsWith('http')
-      );
-      const preferredToken = isUk ? '-uk' : '-us';
-      const preferred = phonetics.find((p) =>
-        p.audio.toLowerCase().includes(preferredToken)
-      );
-      saveDictCache(cacheKey, preferred?.audio || phonetics[0]?.audio || null);
-    })
-    .catch(() => {
-      clearTimeout(timer);
-    });
-
-  return undefined; // not cached yet
-};
-
-const buildBackendTtsUrl = (text, speed, lang) => {
-  const base = (API_CONFIG.BASE_URL || '').replace(/\/$/, '');
-  const params = new URLSearchParams({
-    text: text.trim(),
-    lang,
-    speed,
-  });
-  return `${base}/tts?${params.toString()}`;
-};
-
-const pickBestVoice = (voices, lang) => {
-  const target = lang.toLowerCase();
-  const prefix = target.split('-')[0];
-  const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
-  if (matching.length === 0) return null;
+  // Strictly prioritize American English (en-US)
+  const usVoices = voices.filter((v) =>
+    v.lang.toLowerCase().replace('_', '-') === 'en-us'
+  );
+  const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
 
   return (
-    matching.find(
-      (v) => /natural|neural|online/i.test(v.name) && v.lang.toLowerCase() === target
-    ) ||
-    matching.find((v) => /google/i.test(v.name) && v.lang.toLowerCase() === target) ||
-    matching.find((v) => v.lang.toLowerCase() === target) ||
-    matching.find((v) => /natural|neural|google/i.test(v.name)) ||
-    matching[0]
+    usVoices.find((v) => /jenny|aria|guy|natural|neural/i.test(v.name)) ||
+    usVoices.find((v) => /google us english/i.test(v.name)) ||
+    usVoices.find((v) => /google/i.test(v.name)) ||
+    usVoices[0] ||
+    enVoices.find((v) => /us|american/i.test(v.name)) ||
+    enVoices[0] ||
+    null
   );
 };
 
-const speakWithBrowserFallback = (text, speed = 'normal', lang = 'en-US', requestId) => {
-  if (requestId !== activeRequestId) return;
-  if (typeof window === 'undefined' || !window.speechSynthesis) return;
-
-  let spoken = false;
-  const doSpeak = () => {
-    if (spoken || requestId !== activeRequestId) return;
-    spoken = true;
-    clearFallbackListeners();
-
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = lang;
-      utterance.rate = speed === 'slow' ? 0.65 : speed === 'fast' ? 1.35 : 0.95;
-      utterance.pitch = 1;
-
-      const voices = window.speechSynthesis.getVoices();
-      const best = pickBestVoice(voices, lang);
-      if (best) utterance.voice = best;
-
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      // ignore
+const speakWithBrowserFallback = (text, speed = 'normal', lang = 'en-US', requestId) =>
+  new Promise((resolve) => {
+    if (requestId !== activeRequestId) {
+      resolve(false);
+      return;
     }
-  };
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      resolve(false);
+      return;
+    }
 
-  if (window.speechSynthesis.getVoices().length > 0) {
-    doSpeak();
-  } else {
-    fallbackVoicesHandler = doSpeak;
-    window.speechSynthesis.addEventListener('voiceschanged', fallbackVoicesHandler);
-    fallbackTimer = setTimeout(doSpeak, 200);
-  }
-};
+    let spoken = false;
+    const doSpeak = () => {
+      if (spoken || requestId !== activeRequestId) {
+        resolve(false);
+        return;
+      }
+      spoken = true;
+      clearFallbackListeners();
+
+      try {
+        // Fix Chrome's stuck-paused speechSynthesis bug
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.resume();
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = normalizeLang(lang);
+        // Slower, clearer learner rates
+        utterance.rate = speed === 'slow' ? 0.58 : speed === 'fast' ? 1.0 : 0.78;
+        utterance.pitch = 1;
+
+        const voices = window.speechSynthesis.getVoices();
+        const best = pickBestAmericanVoice(voices, lang);
+        if (best) utterance.voice = best;
+
+        utterance.onend = () => resolve(true);
+        utterance.onerror = () => resolve(false);
+
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        resolve(false);
+      }
+    };
+
+    if (window.speechSynthesis.getVoices().length > 0) {
+      doSpeak();
+    } else {
+      fallbackVoicesHandler = doSpeak;
+      window.speechSynthesis.addEventListener('voiceschanged', fallbackVoicesHandler);
+      fallbackTimer = setTimeout(doSpeak, 200);
+    }
+  });
 
 /**
- * Play natural, IPA-accurate pronunciation with strict single-channel locking
- * and instant playback (never blocks on slow external dictionary lookups):
- * 1) Cached real human dictionary MP3 (single English words)
- * 2) Backend Edge Neural TTS (instant cached MP3 for EN & VI)
- * 3) Improved Web Speech API fallback (offline / backend unavailable)
+ * Play slow, clear, 100% American English (or Vietnamese for vi-VN) audio:
+ * 1) Backend Edge Neural TTS fetched into RAM Blob cache (0ms on repeat/prefetch)
+ * 2) Clean en-US Web Speech API fallback if backend is offline or autoplay-blocked
+ * Strict single-channel lock guarantees zero overlapping voices.
  */
 export const playAudio = async (text, speed = 'normal', lang = 'en-US') => {
   const cleaned = typeof text === 'string' ? text.trim() : '';
-  if (!cleaned) return;
+  if (!cleaned) return false;
 
-  unlockAudio();
   stopAudio();
   const requestId = activeRequestId;
-  const rate = getPlaybackRate(speed);
+  const normLang = normalizeLang(lang);
+  const normSpeed = normalizeSpeed(speed);
 
-  // Tier 1: Cached human recording (instant — zero wait!)
-  if (isSingleEnglishWord(cleaned, lang)) {
-    const cachedUrl = getCachedDictUrlOrPrefetch(cleaned, lang);
-    if (cachedUrl) {
-      try {
-        await playAudioUrl(cachedUrl, rate, requestId);
-        return;
-      } catch {
-        if (requestId !== activeRequestId) return;
-      }
+  const fetchController = new AbortController();
+  activeFetchController = fetchController;
+
+  const blobUrl = await fetchTtsBlobUrl(cleaned, normSpeed, normLang, fetchController.signal);
+  if (activeFetchController === fetchController) {
+    activeFetchController = null;
+  }
+  if (requestId !== activeRequestId) return false;
+
+  if (blobUrl) {
+    try {
+      return await playBlobUrl(blobUrl, requestId);
+    } catch {
+      if (requestId !== activeRequestId) return false;
+      // Fall through to browser Web Speech API
     }
   }
 
-  // Tier 2: Backend Microsoft Edge Neural TTS
-  try {
-    const ttsUrl = buildBackendTtsUrl(cleaned, speed, lang);
-    await playAudioUrl(ttsUrl, 1.0, requestId);
-    return;
-  } catch {
-    if (requestId !== activeRequestId) return;
-  }
-
-  // Tier 3: Improved browser Web Speech API fallback
-  speakWithBrowserFallback(cleaned, speed, lang, requestId);
+  return speakWithBrowserFallback(cleaned, normSpeed, normLang, requestId);
 };

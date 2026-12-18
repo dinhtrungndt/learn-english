@@ -493,7 +493,6 @@ const SingleWordLoopModal = ({ vocab, onClose }) => {
     const ok = isTypedWordMatch(clean, vocab.word);
 
     playFeedbackSound(ok);
-    setTimeout(() => playAudio(vocab.word), 160);
 
     if (ok) {
       setReps((r) => r + 1);
@@ -503,8 +502,10 @@ const SingleWordLoopModal = ({ vocab, onClose }) => {
       timerRef.current = setTimeout(() => {
         setFeedback(null);
         inputRef.current?.focus();
-      }, 750);
+      }, 650);
     } else {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => playAudio(vocab.word), 180);
       setFeedback('incorrect');
       setTyped('');
       setTimeout(() => inputRef.current?.focus(), 40);

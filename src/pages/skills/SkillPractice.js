@@ -12,7 +12,7 @@ import {
   removeSkillMistake,
 } from '../../services/practiceStorage';
 import { getAllVocabularies, matchCategory } from '../../services/vocabService';
-import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
+import { playAudio, playFeedbackSound, prefetchAudio, stopAudio } from '../../utils/speech';
 import { isTypedWordMatch } from '../../utils/wordMatch';
 import { SKILLS } from './index';
 
@@ -459,6 +459,7 @@ const SkillPracticePage = () => {
   const setupStep = (idx, q, all = allVocabsRef.current) => {
     const vocab = q[idx];
     if (!vocab) return;
+    if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
     stopAudio();
     setFeedback(null);
     setSelectedId(null);
@@ -472,9 +473,13 @@ const SkillPracticePage = () => {
       setOptions([vocab, ...distractors].sort(() => 0.5 - Math.random()));
     }
 
+    // Prefetch next 2 words so audio never stalls or skips
+    if (q[idx + 1]?.word) prefetchAudio(q[idx + 1].word);
+    if (q[idx + 2]?.word) prefetchAudio(q[idx + 2].word);
+
     if (skillId === 'reading' || skillId === 'listening' || skillId === 'speaking') {
       if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => playAudio(vocab.word), 180);
+      timerRef.current = setTimeout(() => playAudio(vocab.word), 150);
     }
   };
 
@@ -496,9 +501,10 @@ const SkillPracticePage = () => {
     setFeedback(isCorrect ? 'correct' : 'incorrect');
     playFeedbackSound(isCorrect);
 
-    if (skillId === 'writing') {
+    // Only read aloud when WRONG in writing mode (skip when correct to avoid overlapping next word)
+    if (!isCorrect && skillId === 'writing') {
       if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
-      audioTimerRef.current = setTimeout(() => playAudio(currentVocab.word), 220);
+      audioTimerRef.current = setTimeout(() => playAudio(currentVocab.word), 200);
     }
 
     const activeBatchId = isCustomMode ? getActiveSkillBatchId(skillId) : null;
@@ -520,14 +526,7 @@ const SkillPracticePage = () => {
     }
 
     const nextIdx = currentIndex + 1;
-    const delay =
-      skillId === 'writing'
-        ? isCorrect
-          ? 1350
-          : 2100
-        : isCorrect
-        ? 900
-        : 1850;
+    const delay = isCorrect ? 800 : 2000;
 
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {

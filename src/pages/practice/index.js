@@ -20,7 +20,7 @@ import {
   matchCategory,
   reviewVocabulary,
 } from '../../services/vocabService';
-import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
+import { playAudio, playFeedbackSound, prefetchAudio, stopAudio } from '../../utils/speech';
 import { isTypedWordMatch } from '../../utils/wordMatch';
 
 /* ─── Audio controls ─── */
@@ -492,6 +492,7 @@ const PracticePage = () => {
   const setupExercise = (index, exs, all = allVocabsRef.current) => {
     const ex = exs[index];
     if (!ex) return;
+    if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
     stopAudio();
     setFeedback(null);
     setSelectedOption(null);
@@ -502,9 +503,13 @@ const PracticePage = () => {
         .slice(0, 3);
       setOptions([ex.vocab, ...distractors].sort(() => 0.5 - Math.random()));
     }
+    // Prefetch next 2 words in background so playback is instant
+    if (exs[index + 1]?.vocab?.word) prefetchAudio(exs[index + 1].vocab.word);
+    if (exs[index + 2]?.vocab?.word) prefetchAudio(exs[index + 2].vocab.word);
+
     if (ex.type === 'quiz_en_to_vi' || ex.type === 'quiz_listen' || ex.type === 'flashcard') {
       if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 180);
+      timerRef.current = setTimeout(() => playAudio(ex.vocab.word), 150);
     }
   };
 
@@ -570,9 +575,10 @@ const PracticePage = () => {
     if (currentExercise.type !== 'flashcard') {
       playFeedbackSound(isCorrect);
     }
-    if (currentExercise.type === 'type_word') {
+    // Only replay audio when WRONG on hidden-word typing (never replay when correct so it doesn't overlap next word)
+    if (!isCorrect && currentExercise.type === 'type_word') {
       if (audioTimerRef.current) clearTimeout(audioTimerRef.current);
-      audioTimerRef.current = setTimeout(() => playAudio(currentExercise.vocab.word), 220);
+      audioTimerRef.current = setTimeout(() => playAudio(currentExercise.vocab.word), 200);
     }
 
     const updatedMistakes = new Set(mistakes);
@@ -588,15 +594,7 @@ const PracticePage = () => {
 
     const nextIndex = currentIndex + 1;
     const isFlashcard = currentExercise.type === 'flashcard';
-    const delay = isFlashcard
-      ? 0
-      : currentExercise.type === 'type_word'
-      ? isCorrect
-        ? 1350
-        : 2100
-      : isCorrect
-      ? 850
-      : 1850;
+    const delay = isFlashcard ? 0 : isCorrect ? 750 : 2000;
 
     // Persist immediately so closing/reloading mid-delay still resumes cleanly
     if (nextIndex < updatedExercises.length) {

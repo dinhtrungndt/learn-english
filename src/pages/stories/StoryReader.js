@@ -9,7 +9,7 @@ import {
   lookupEnglishWord,
 } from '../../services/storyService';
 import { addVocabulary } from '../../services/vocabService';
-import { playAudio, stopAudio } from '../../utils/speech';
+import { playAudio, prefetchAudio, stopAudio } from '../../utils/speech';
 
 const SPEED_OPTIONS = [
   { key: 'slow', label: '0.7x' },
@@ -102,6 +102,10 @@ const StoryReader = () => {
       const el = document.getElementById(`story-sent-${i}`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+
+      if (i + 1 < allSentences.length) {
+        prefetchAudio(allSentences[i + 1], speedRef.current, 'en-US');
       }
 
       try {

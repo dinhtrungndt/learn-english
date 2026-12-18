@@ -11,7 +11,7 @@ import {
   saveCramSession,
 } from '../../services/practiceStorage';
 import { reviewVocabulary } from '../../services/vocabService';
-import { playAudio, playFeedbackSound, stopAudio } from '../../utils/speech';
+import { playAudio, playFeedbackSound, prefetchAudio, stopAudio } from '../../utils/speech';
 import { isTypedWordMatch } from '../../utils/wordMatch';
 
 const SpeakerRow = ({ word }) => (
@@ -134,8 +134,9 @@ const CramDrill = ({ vocabList, isRecentMode, sessionKey = 'cram', titleLabel })
 
     if (fullQueue[0]) {
       persistCram(fullQueue, 0, modeVal, repeatVal, new Set(), new Set());
+      if (fullQueue[1]?.vocab?.word) prefetchAudio(fullQueue[1].vocab.word);
       if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => playAudio(fullQueue[0].vocab.word), 200);
+      timerRef.current = setTimeout(() => playAudio(fullQueue[0].vocab.word), 150);
     }
   };
 
@@ -261,9 +262,15 @@ const CramDrill = ({ vocabList, isRecentMode, sessionKey = 'cram', titleLabel })
       persistCram(updatedQueue, jumpIndex, drillMode, repeatCount, updatedMistakes, updatedMastered);
 
       const nextItem = updatedQueue[jumpIndex];
+      // Prefetch upcoming word so audio never stalls
+      const upcoming = updatedQueue.find(
+        (it, i) => i > jumpIndex && it.vocab.id !== nextItem.vocab.id
+      );
+      if (upcoming?.vocab?.word) prefetchAudio(upcoming.vocab.word);
+
       // Play audio at the start of every copy step (1/3, 2/3, 3/3)
       if (nextItem.stage === 'copy') {
-        timerRef.current = setTimeout(() => playAudio(nextItem.vocab.word), 180);
+        timerRef.current = setTimeout(() => playAudio(nextItem.vocab.word), 150);
       }
       setTimeout(() => inputRef.current?.focus(), 60);
     } else {
@@ -309,8 +316,8 @@ const CramDrill = ({ vocabList, isRecentMode, sessionKey = 'cram', titleLabel })
     const isExact = isTypedWordMatch(typed, currentItem.vocab.word);
 
     if (isExact) {
+      // Correct -> crisp chime only (no duplicate replay that overlaps with the next step)
       playFeedbackSound(true);
-      setTimeout(() => playAudio(currentItem.vocab.word), 160);
 
       const nextMastered = new Set(masteredIds);
       if (currentItem.stage === 'recall') {
@@ -322,11 +329,12 @@ const CramDrill = ({ vocabList, isRecentMode, sessionKey = 'cram', titleLabel })
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         moveToNext(queue, nextMastered, mistakeIds, index + 1);
-      }, 1250);
+      }, 600);
     } else {
       // WRONG -> Lock screen! Show correct word, play audio, DO NOT auto-advance!
       playFeedbackSound(false);
-      setTimeout(() => playAudio(currentItem.vocab.word), 220);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => playAudio(currentItem.vocab.word), 180);
 
       const nextMistakes = new Set(mistakeIds);
       nextMistakes.add(currentItem.vocab.id);
